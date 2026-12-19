@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { MessageCircle } from "lucide-react";
-import { getCategories } from "@/lib/catalog";
+import { fetchCategories } from "@/lib/db/catalog";
 import { SITE } from "@/lib/site";
 
-export function Footer() {
+export async function Footer() {
+  const cats = await fetchCategories();
   return (
     <footer className="mt-20 border-t bg-foreground text-background/80">
       <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:grid-cols-2 lg:grid-cols-4 lg:px-6">
@@ -25,7 +26,7 @@ export function Footer() {
         <div>
           <p className="text-sm font-semibold text-background">Danh mục</p>
           <ul className="mt-4 space-y-2.5 text-sm">
-            {getCategories().map((c) => (
+            {cats.map((c) => (
               <li key={c.id}>
                 <Link href={`/danh-muc/${c.slug}`} className="transition hover:text-background">{c.name}</Link>
               </li>

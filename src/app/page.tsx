@@ -1,14 +1,21 @@
 import Link from "next/link";
 import { Flame } from "lucide-react";
-import { getCategories, getFeatured, getProducts, getProductsByCategory, maxDiscount } from "@/lib/catalog";
+import { maxDiscount } from "@/lib/catalog";
+import { fetchCategories, fetchFeaturedProducts, fetchProducts } from "@/lib/db/catalog";
 import { HeroSlider } from "@/components/store/hero-slider";
 import { TrustBadges } from "@/components/store/trust-badges";
 import { FlashSale, ProductGrid, SectionHeading } from "@/components/store/sections";
 import { CategoryIcon } from "@/components/store/category-icon";
 
-export default function HomePage() {
-  const cats = getCategories();
-  const flash = [...getProducts()].sort((a, b) => maxDiscount(b) - maxDiscount(a)).slice(0, 8);
+export const dynamic = "force-dynamic";
+
+export default async function HomePage() {
+  const [cats, allProducts, featured] = await Promise.all([
+    fetchCategories(),
+    fetchProducts(),
+    fetchFeaturedProducts(),
+  ]);
+  const flash = [...allProducts].sort((a, b) => maxDiscount(b) - maxDiscount(a)).slice(0, 8);
 
   return (
     <div className="mx-auto max-w-7xl space-y-12 px-4 py-6 lg:px-6">
@@ -36,11 +43,11 @@ export default function HomePage() {
 
       <section>
         <SectionHeading title="Sản phẩm bán chạy" icon={<Flame className="size-6 text-hot" />} />
-        <ProductGrid products={getFeatured().slice(0, 8)} />
+        <ProductGrid products={featured.slice(0, 8)} />
       </section>
 
       {cats.map((c) => {
-        const items = getProductsByCategory(c.id);
+        const items = allProducts.filter((p) => p.category_id === c.id);
         if (items.length === 0) return null;
         return (
           <section key={c.id}>

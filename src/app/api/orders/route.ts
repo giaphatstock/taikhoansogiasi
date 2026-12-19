@@ -1,0 +1,151 @@
+import { NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { generateCode } from "@/lib/vietqr";
+
+interface CreateOrderBody {
+  customer_name?: string;
+  customer_email?: string;
+  customer_phone?: string;
+  items?: { variantId: string; quantity: number }[];
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export async function POST(req: Request) {
+  let body: CreateOrderBody;
+  try {
+    body = (await req.json()) as CreateOrderBody;
+  } catch {
+    return NextResponse.json({ error: "Dữ liệu gửi lên không hợp lệ." }, { status: 400 });
+  }
+
+  const name = (body.customer_name ?? "").trim();
+  const email = (body.customer_email ?? "").trim().toLowerCase();
+  const phone = (body.customer_phone ?? "").trim() || null;
+  const rawItems = Array.isArray(body.items) ? body.items : [];
+
+  if (!name || name.length < 2) {
+    return NextResponse.json({ error: "Vui lòng nhập họ và tên." }, { status: 400 });
+  }
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return NextResponse.json({ error: "Email không hợp lệ." }, { status: 400 });
+  }
+  if (rawItems.length === 0) {
+    return NextResponse.json({ error: "Giỏ hàng trống." }, { status: 400 });
+  }
+
+  if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    return NextResponse.json(
+      { error: "Hệ thống chưa cấu hình SUPABASE_SERVICE_ROLE_KEY trên server." },
+      { status: 503 },
+    );
+  }
+
+  // Optional logged-in user
+  let userId: string | null = null;
+  try {
+    const sb = await createClient();
+    const { data } = await sb.auth.getUser();
+    userId = data.user?.id ?? null;
+  } catch {
+    /* guest checkout */
+  }
+
+  const admin = createAdminClient();
+  const variantIds = rawItems.map((i) => i.variantId).filter((id) => UUID_RE.test(id));
+  if (variantIds.length === 0) {
+    return NextResponse.json(
+      { error: "Sản phẩm trong giỏ chưa đồng bộ với database. Vui lòng xóa giỏ và chọn lại sản phẩm." },
+      { status: 400 },
+    );
+  }
+
+  const { data: variants, error: varErr } = await admin
+    .from("product_variants")
+    .select("id, product_id, name, sale_price, stock_status, products(id, name, is_active)")
+    .in("id", variantIds);
+
+  if (varErr || !variants || variants.length === 0) {
+    return NextResponse.json({ error: "Không tìm thấy gói sản phẩm hợp lệ trong hệ thống." }, { status: 400 });
+  }
+
+  interface DbVariant {
+    id: string;
+    product_id: string;
+    name: string;
+    sale_price: number;
+    stock_status: string;
+    products: { id: string; name: string; is_active: boolean } | null;
+  }
+
+  const byId = new Map((variants as unknown as DbVariant[]).map((v) => [v.id, v]));
+  const orderItems: {
+    product_id: string;
+    variant_id: string;
+    product_name_snapshot: string;
+    variant_name_snapshot: string;
+    unit_price: number;
+    quantity: number;
+  }[] = [];
+
+  for (const reqItem of rawItems) {
+    const v = byId.get(reqItem.variantId);
+    const qty = Math.max(1, Math.min(99, Math.floor(Number(reqItem.quantity) || 1)));
+    if (!v || !v.products || !v.products.is_active) {
+      return NextResponse.json({ error: "Một số sản phẩm không còn kinh doanh." }, { status: 400 });
+    }
+    if (v.stock_status === "out_of_stock") {
+      return NextResponse.json({ error: `Gói "${v.products.name} - ${v.name}" đã tạm hết hàng.` }, { status: 400 });
+    }
+    orderItems.push({
+      product_id: v.product_id,
+      variant_id: v.id,
+      product_name_snapshot: v.products.name,
+      variant_name_snapshot: v.name,
+      unit_price: Number(v.sale_price),
+      quantity: qty,
+    });
+  }
+
+  const totalAmount = orderItems.reduce((sum, i) => sum + i.unit_price * i.quantity, 0);
+
+  // Retry ticket_code generation up to 3 times on unique collision
+  let createdOrder: { id: string; ticket_code: string } | null = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const ticketCode = generateCode("TK");
+    const { data, error } = await admin
+      .from("orders")
+      .insert({
+        ticket_code: ticketCode,
+        user_id: userId,
+        customer_name: name,
+        customer_email: email,
+        customer_phone: phone,
+        total_amount: totalAmount,
+        status: "pending_payment",
+        payment_method: "vietqr",
+      })
+      .select("id, ticket_code")
+      .single();
+
+    if (!error && data) {
+      createdOrder = data;
+      break;
+    }
+  }
+
+  if (!createdOrder) {
+    return NextResponse.json({ error: "Không thể tạo mã Ticket. Vui lòng thử lại." }, { status: 500 });
+  }
+
+  const { error: itemsErr } = await admin
+    .from("order_items")
+    .insert(orderItems.map((i) => ({ ...i, order_id: createdOrder.id })));
+
+  if (itemsErr) {
+    return NextResponse.json({ error: "Lỗi lưu chi tiết đơn hàng." }, { status: 500 });
+  }
+
+  return NextResponse.json({ ticket_code: createdOrder.ticket_code, id: createdOrder.id }, { status: 201 });
+}

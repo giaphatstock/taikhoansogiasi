@@ -1,24 +1,22 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getCategories, getCategoryBySlug, getProductsByCategory } from "@/lib/catalog";
+import { fetchCategoryBySlug, fetchProductsByCategory } from "@/lib/db/catalog";
 import { ProductGrid } from "@/components/store/sections";
+
+export const dynamic = "force-dynamic";
 
 type Props = { params: Promise<{ slug: string }> };
 
-export function generateStaticParams() {
-  return getCategories().map((c) => ({ slug: c.slug }));
-}
-
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const cat = getCategoryBySlug((await params).slug);
+  const cat = await fetchCategoryBySlug((await params).slug);
   return { title: cat?.name ?? "Danh mục" };
 }
 
 export default async function CategoryPage({ params }: Props) {
-  const cat = getCategoryBySlug((await params).slug);
+  const cat = await fetchCategoryBySlug((await params).slug);
   if (!cat) notFound();
-  const items = getProductsByCategory(cat.id);
+  const items = await fetchProductsByCategory(cat.id);
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 lg:px-6">

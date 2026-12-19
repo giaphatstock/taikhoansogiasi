@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { KeyRound } from "lucide-react";
-import { getCategories } from "@/lib/catalog";
+import { fetchCategories } from "@/lib/db/catalog";
 import { SITE } from "@/lib/site";
 import { SearchBox } from "./search-box";
 import { HeaderActions } from "./header-actions";
 import { CategoryIcon } from "./category-icon";
 
-export function Header() {
-  const cats = getCategories();
+export async function Header() {
+  const cats = await fetchCategories();
   return (
     <header className="sticky top-0 z-40 border-b bg-card/85 backdrop-blur-xl">
       <div className="mx-auto flex max-w-7xl items-center gap-4 px-4 py-3 lg:gap-8 lg:px-6">

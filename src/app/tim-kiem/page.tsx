@@ -1,14 +1,13 @@
 import type { Metadata } from "next";
-import { getProducts } from "@/lib/catalog";
-import { removeDiacritics } from "@/lib/format";
+import { searchProductsDb } from "@/lib/db/catalog";
 import { ProductGrid } from "@/components/store/sections";
 
+export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Tìm kiếm" };
 
 export default async function SearchPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const q = ((await searchParams).q ?? "").trim();
-  const nq = removeDiacritics(q);
-  const items = nq ? getProducts().filter((p) => removeDiacritics(`${p.name} ${p.short_description}`).includes(nq)) : [];
+  const items = q ? await searchProductsDb(q) : [];
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 lg:px-6">

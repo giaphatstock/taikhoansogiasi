@@ -1,18 +1,16 @@
 import { NextResponse } from "next/server";
-import { getProducts, minVariant } from "@/lib/catalog";
-import { removeDiacritics } from "@/lib/format";
+import { minVariant } from "@/lib/catalog";
+import { searchProductsDb } from "@/lib/db/catalog";
 
-export function GET(req: Request) {
-  const q = removeDiacritics(new URL(req.url).searchParams.get("q") ?? "").trim();
+export async function GET(req: Request) {
+  const q = (new URL(req.url).searchParams.get("q") ?? "").trim();
   if (q.length < 1) return NextResponse.json({ results: [] });
 
-  const results = getProducts()
-    .filter((p) => removeDiacritics(`${p.name} ${p.short_description}`).includes(q))
-    .slice(0, 6)
-    .map((p) => {
-      const v = minVariant(p);
-      return { slug: p.slug, name: p.name, price: v.sale_price, original: v.original_price };
-    });
+  const matched = await searchProductsDb(q);
+  const results = matched.slice(0, 6).map((p) => {
+    const v = minVariant(p);
+    return { slug: p.slug, name: p.name, price: v.sale_price, original: v.original_price };
+  });
 
   return NextResponse.json({ results });
 }

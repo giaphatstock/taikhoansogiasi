@@ -2,27 +2,29 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import Markdown from "react-markdown";
-import { getCategories, getProductBySlug, getProducts, getProductsByCategory } from "@/lib/catalog";
+import { fetchCategories, fetchProductBySlug, fetchProductsByCategory } from "@/lib/db/catalog";
 import { ProductThumb } from "@/components/store/product-thumb";
 import { VariantPicker } from "@/components/store/variant-picker";
 import { ProductGrid, SectionHeading } from "@/components/store/sections";
 
+export const dynamic = "force-dynamic";
+
 type Props = { params: Promise<{ slug: string }> };
 
-export function generateStaticParams() {
-  return getProducts().map((p) => ({ slug: p.slug }));
-}
-
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const p = getProductBySlug((await params).slug);
+  const p = await fetchProductBySlug((await params).slug);
   return p ? { title: p.name, description: p.short_description } : { title: "Sản phẩm" };
 }
 
 export default async function ProductPage({ params }: Props) {
-  const product = getProductBySlug((await params).slug);
+  const product = await fetchProductBySlug((await params).slug);
   if (!product) notFound();
-  const cat = getCategories().find((c) => c.id === product.category_id);
-  const related = getProductsByCategory(product.category_id).filter((p) => p.id !== product.id).slice(0, 4);
+  const [cats, sameCategory] = await Promise.all([
+    fetchCategories(),
+    product.category_id ? fetchProductsByCategory(product.category_id) : Promise.resolve([]),
+  ]);
+  const cat = cats.find((c) => c.id === product.category_id);
+  const related = sameCategory.filter((p) => p.id !== product.id).slice(0, 4);
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 lg:px-6">
