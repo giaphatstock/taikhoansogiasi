@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { requireRole, writeAuditLog } from "@/lib/auth/rbac";
 import { createAdminClient } from "@/lib/supabase/admin";
+
+function bustCatalogCache() {
+  revalidateTag("catalog", { expire: 0 });
+  revalidatePath("/", "layout");
+}
 
 export async function GET() {
   const auth = await requireRole(["super_admin", "admin", "staff"]);
@@ -97,6 +103,7 @@ export async function POST(req: Request) {
     details: { productId: prod.id, name: prod.name },
   });
 
+  bustCatalogCache();
   return NextResponse.json({ product: prod }, { status: 201 });
 }
 
@@ -123,6 +130,7 @@ export async function PATCH(req: Request) {
       action: "variants.bulk_update",
       details: { count: body.bulkVariants.length },
     });
+    bustCatalogCache();
     return NextResponse.json({ ok: true, updated: body.bulkVariants.length });
   }
 
@@ -178,7 +186,9 @@ export async function PATCH(req: Request) {
       action: "product.update",
       details: { productId: p.id, name: p.name },
     });
-    return NextResponse.json({ ok: true });
+    bustCatalogCache();
+    bustCatalogCache();
+  return NextResponse.json({ ok: true });
   }
 
   return NextResponse.json({ error: "Payload không hợp lệ." }, { status: 400 });
@@ -201,5 +211,6 @@ export async function DELETE(req: Request) {
     action: "product.delete",
     details: { productId: id },
   });
+  bustCatalogCache();
   return NextResponse.json({ ok: true });
 }

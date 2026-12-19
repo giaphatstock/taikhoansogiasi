@@ -28,5 +28,6 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!api/telegram|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
+  // Only run auth proxy on protected/auth routes so public storefront pages have 0ms middleware overhead.
+  matcher: ["/admin/:path*", "/dang-nhap", "/dang-ky"],
 };

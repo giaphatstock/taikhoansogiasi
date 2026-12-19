@@ -1,20 +1,17 @@
 import Link from "next/link";
 import { Flame } from "lucide-react";
 import { maxDiscount } from "@/lib/catalog";
-import { fetchCategories, fetchFeaturedProducts, fetchProducts } from "@/lib/db/catalog";
+import { fetchCategories, fetchProducts } from "@/lib/db/catalog";
 import { HeroSlider } from "@/components/store/hero-slider";
 import { TrustBadges } from "@/components/store/trust-badges";
 import { FlashSale, ProductGrid, SectionHeading } from "@/components/store/sections";
 import { CategoryIcon } from "@/components/store/category-icon";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 export default async function HomePage() {
-  const [cats, allProducts, featured] = await Promise.all([
-    fetchCategories(),
-    fetchProducts(),
-    fetchFeaturedProducts(),
-  ]);
+  const [cats, allProducts] = await Promise.all([fetchCategories(), fetchProducts()]);
+  const featured = allProducts.filter((p) => p.is_featured);
   const flash = [...allProducts].sort((a, b) => maxDiscount(b) - maxDiscount(a)).slice(0, 8);
 
   return (

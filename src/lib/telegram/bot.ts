@@ -1,4 +1,5 @@
 import "server-only";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { Bot, InlineKeyboard, InputFile } from "grammy";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { writeAuditLog } from "@/lib/auth/rbac";
@@ -152,6 +153,8 @@ export function createTelegramBot(): Bot {
 
     const oldPrice = Number(target.sale_price);
     await admin.from("product_variants").update({ sale_price: newPrice }).eq("id", target.id);
+    revalidateTag("catalog", { expire: 0 });
+    revalidatePath("/", "layout");
     await writeAuditLog({
       actorId: String(ctx.from?.id ?? "telegram"),
       source: "telegram",
@@ -367,6 +370,8 @@ export function createTelegramBot(): Bot {
       const [, , varId, stock] = data.split(":");
       const admin = createAdminClient();
       await admin.from("product_variants").update({ stock_status: stock }).eq("id", varId);
+      revalidateTag("catalog", { expire: 0 });
+      revalidatePath("/", "layout");
       await writeAuditLog({
         actorId,
         source: "telegram",

@@ -7,7 +7,7 @@ import { ProductThumb } from "@/components/store/product-thumb";
 import { VariantPicker } from "@/components/store/variant-picker";
 import { ProductGrid, SectionHeading } from "@/components/store/sections";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 type Props = { params: Promise<{ slug: string }> };
 

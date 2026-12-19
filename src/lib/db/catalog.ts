@@ -1,5 +1,7 @@
 import "server-only";
-import { createClient } from "@/lib/supabase/server";
+import { cache } from "react";
+import { unstable_cache } from "next/cache";
+import { createPublicClient } from "@/lib/supabase/public";
 import {
   getCategories as seedCategories,
   getCategoryBySlug as seedCategoryBySlug,
@@ -10,7 +12,6 @@ import {
 } from "@/lib/catalog";
 import { removeDiacritics } from "@/lib/format";
 import type { Category, Product, ProductVariant } from "@/types/catalog";
-import { DEFAULT_COMPANY, DEFAULT_VIETQR, type CompanyConfig, type VietQRConfig } from "@/lib/vietqr";
 
 interface RawProduct {
   id: string;
@@ -51,52 +52,56 @@ function mapProduct(row: RawProduct): Product {
   };
 }
 
-export async function fetchCategories(): Promise<Category[]> {
-  try {
-    const supabase = await createClient();
-    const { data, error } = await supabase
-      .from("categories")
-      .select("id, name, slug, icon, sort_order, is_active")
-      .eq("is_active", true)
-      .order("sort_order", { ascending: true });
-    if (error || !data || data.length === 0) return seedCategories();
-    return data.map((c) => ({ ...c, icon: c.icon ?? "Package" }));
-  } catch {
-    return seedCategories();
-  }
-}
+const getCachedCategories = unstable_cache(
+  async (): Promise<Category[]> => {
+    try {
+      const supabase = createPublicClient();
+      const { data, error } = await supabase
+        .from("categories")
+        .select("id, name, slug, icon, sort_order, is_active")
+        .eq("is_active", true)
+        .order("sort_order", { ascending: true });
+      if (error || !data || data.length === 0) return seedCategories();
+      return data.map((c) => ({ ...c, icon: c.icon ?? "Package" }));
+    } catch {
+      return seedCategories();
+    }
+  },
+  ["catalog:categories"],
+  { revalidate: 60, tags: ["catalog"] },
+);
+
+const getCachedProducts = unstable_cache(
+  async (): Promise<Product[]> => {
+    try {
+      const supabase = createPublicClient();
+      const { data, error } = await supabase
+        .from("products")
+        .select(
+          "id, category_id, name, slug, short_description, description, thumbnail_url, badge, is_featured, is_active, product_variants(*)",
+        )
+        .eq("is_active", true)
+        .order("created_at", { ascending: false });
+      if (error || !data || data.length === 0) return seedProducts();
+      const mapped = (data as unknown as RawProduct[]).map(mapProduct).filter((p) => p.variants.length > 0);
+      return mapped.length > 0 ? mapped : seedProducts();
+    } catch {
+      return seedProducts();
+    }
+  },
+  ["catalog:products"],
+  { revalidate: 60, tags: ["catalog"] },
+);
+
+/** Per-request deduplicated + cross-request 60s cached categories. */
+export const fetchCategories = cache(async (): Promise<Category[]> => getCachedCategories());
+
+/** Per-request deduplicated + cross-request 60s cached products. */
+export const fetchProducts = cache(async (): Promise<Product[]> => getCachedProducts());
 
 export async function fetchCategoryBySlug(slug: string): Promise<Category | null> {
-  try {
-    const supabase = await createClient();
-    const { data, error } = await supabase
-      .from("categories")
-      .select("id, name, slug, icon, sort_order, is_active")
-      .eq("slug", slug)
-      .eq("is_active", true)
-      .maybeSingle();
-    if (error) return seedCategoryBySlug(slug) ?? null;
-    if (!data) return seedCategoryBySlug(slug) ?? null;
-    return { ...data, icon: data.icon ?? "Package" };
-  } catch {
-    return seedCategoryBySlug(slug) ?? null;
-  }
-}
-
-export async function fetchProducts(): Promise<Product[]> {
-  try {
-    const supabase = await createClient();
-    const { data, error } = await supabase
-      .from("products")
-      .select("id, category_id, name, slug, short_description, description, thumbnail_url, badge, is_featured, is_active, product_variants(*)")
-      .eq("is_active", true)
-      .order("created_at", { ascending: false });
-    if (error || !data || data.length === 0) return seedProducts();
-    const mapped = (data as unknown as RawProduct[]).map(mapProduct).filter((p) => p.variants.length > 0);
-    return mapped.length > 0 ? mapped : seedProducts();
-  } catch {
-    return seedProducts();
-  }
+  const all = await fetchCategories();
+  return all.find((c) => c.slug === slug) ?? seedCategoryBySlug(slug) ?? null;
 }
 
 export async function fetchFeaturedProducts(): Promise<Product[]> {
@@ -108,25 +113,12 @@ export async function fetchFeaturedProducts(): Promise<Product[]> {
 export async function fetchProductsByCategory(categoryId: string): Promise<Product[]> {
   const all = await fetchProducts();
   const matched = all.filter((p) => p.category_id === categoryId);
-  if (matched.length > 0) return matched;
-  return seedProductsByCategory(categoryId);
+  return matched.length > 0 ? matched : seedProductsByCategory(categoryId);
 }
 
 export async function fetchProductBySlug(slug: string): Promise<Product | null> {
-  try {
-    const supabase = await createClient();
-    const { data, error } = await supabase
-      .from("products")
-      .select("id, category_id, name, slug, short_description, description, thumbnail_url, badge, is_featured, is_active, product_variants(*)")
-      .eq("slug", slug)
-      .eq("is_active", true)
-      .maybeSingle();
-    if (error || !data) return seedProductBySlug(slug) ?? null;
-    const mapped = mapProduct(data as unknown as RawProduct);
-    return mapped.variants.length > 0 ? mapped : seedProductBySlug(slug) ?? null;
-  } catch {
-    return seedProductBySlug(slug) ?? null;
-  }
+  const all = await fetchProducts();
+  return all.find((p) => p.slug === slug) ?? seedProductBySlug(slug) ?? null;
 }
 
 export async function searchProductsDb(query: string): Promise<Product[]> {
@@ -134,18 +126,4 @@ export async function searchProductsDb(query: string): Promise<Product[]> {
   if (!nq) return [];
   const all = await fetchProducts();
   return all.filter((p) => removeDiacritics(`${p.name} ${p.short_description}`).includes(nq));
-}
-
-export async function fetchAppSettings(): Promise<{ vietqr: VietQRConfig; company: CompanyConfig }> {
-  try {
-    const supabase = await createClient();
-    const { data } = await supabase.from("app_settings").select("key, value").in("key", ["vietqr", "company"]);
-    const map = Object.fromEntries((data ?? []).map((r) => [r.key, r.value]));
-    return {
-      vietqr: { ...DEFAULT_VIETQR, ...(map.vietqr as Partial<VietQRConfig> | undefined) },
-      company: { ...DEFAULT_COMPANY, ...(map.company as Partial<CompanyConfig> | undefined) },
-    };
-  } catch {
-    return { vietqr: DEFAULT_VIETQR, company: DEFAULT_COMPANY };
-  }
 }

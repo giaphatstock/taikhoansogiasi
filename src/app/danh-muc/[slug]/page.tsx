@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { fetchCategoryBySlug, fetchProductsByCategory } from "@/lib/db/catalog";
 import { ProductGrid } from "@/components/store/sections";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 type Props = { params: Promise<{ slug: string }> };
 
