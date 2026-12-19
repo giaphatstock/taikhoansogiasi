@@ -1,0 +1,106 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { Loader2, Search } from "lucide-react";
+import { formatVND } from "@/lib/format";
+import { ProductThumb } from "./product-thumb";
+
+interface Result {
+  slug: string;
+  name: string;
+  price: number;
+  original: number;
+}
+
+export function SearchBox({ className = "" }: { className?: string }) {
+  const router = useRouter();
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<Result[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const q = query.trim();
+    if (!q) return;
+    const ctrl = new AbortController();
+    const t = setTimeout(async () => {
+      setLoading(true);
+      try {
+        const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`, { signal: ctrl.signal });
+        const data = (await res.json()) as { results: Result[] };
+        setResults(data.results);
+        setOpen(true);
+      } catch {
+        /* aborted */
+      } finally {
+        setLoading(false);
+      }
+    }, 250);
+    return () => {
+      clearTimeout(t);
+      ctrl.abort();
+    };
+  }, [query]);
+
+  useEffect(() => {
+    const onDown = (e: MouseEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, []);
+
+  const showList = open && query.trim().length > 0;
+
+  return (
+    <div ref={rootRef} className={`relative ${className}`}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (query.trim()) {
+            setOpen(false);
+            router.push(`/tim-kiem?q=${encodeURIComponent(query.trim())}`);
+          }
+        }}
+        role="search"
+      >
+        <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+        <input
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            if (!e.target.value.trim()) setResults([]);
+          }}
+          onFocus={() => setOpen(true)}
+          placeholder="Tìm ChatGPT, Netflix, Canva..."
+          aria-label="Tìm kiếm sản phẩm"
+          className="h-11 w-full rounded-full border bg-muted/60 pl-11 pr-10 text-sm outline-none transition focus:border-brand focus:bg-card focus:ring-4 focus:ring-brand/10"
+        />
+        {loading && <Loader2 className="absolute right-4 top-1/2 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
+      </form>
+
+      {showList && (
+        <div className="absolute left-0 right-0 top-full z-50 mt-2 overflow-hidden rounded-2xl border bg-card shadow-pop">
+          {results.length === 0 && !loading ? (
+            <p className="px-4 py-6 text-center text-sm text-muted-foreground">Không tìm thấy sản phẩm phù hợp</p>
+          ) : (
+            <ul className="max-h-96 overflow-y-auto py-1">
+              {results.map((r) => (
+                <li key={r.slug}>
+                  <Link href={`/san-pham/${r.slug}`} onClick={() => setOpen(false)} className="flex items-center gap-3 px-3 py-2.5 transition hover:bg-brand-soft">
+                    <ProductThumb name={r.name} seed={r.slug} className="size-10 shrink-0 rounded-lg text-xs" />
+                    <span className="min-w-0 flex-1 truncate text-sm font-medium">{r.name}</span>
+                    <span className="text-sm font-semibold text-brand tabular-nums">{formatVND(r.price)}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

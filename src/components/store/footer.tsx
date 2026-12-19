@@ -1,0 +1,49 @@
+import Link from "next/link";
+import { MessageCircle } from "lucide-react";
+import { getCategories } from "@/lib/catalog";
+import { SITE } from "@/lib/site";
+
+export function Footer() {
+  return (
+    <footer className="mt-20 border-t bg-foreground text-background/80">
+      <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:grid-cols-2 lg:grid-cols-4 lg:px-6">
+        <div className="lg:col-span-2">
+          <p className="text-lg font-extrabold tracking-tight text-background">{SITE.name}</p>
+          <p className="mt-3 max-w-md text-sm leading-6">
+            Nền tảng cung cấp tài khoản số, phần mềm bản quyền, AI &amp; giải trí giá sỉ. Giao nhanh trong vòng 24 giờ,
+            bảo hành rõ ràng, hỗ trợ tận tâm.
+          </p>
+          <a
+            href={SITE.zaloUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-5 inline-flex items-center gap-2 rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-brand-foreground transition hover:opacity-90"
+          >
+            <MessageCircle className="size-4" /> Zalo {SITE.zaloPhone}
+          </a>
+        </div>
+        <div>
+          <p className="text-sm font-semibold text-background">Danh mục</p>
+          <ul className="mt-4 space-y-2.5 text-sm">
+            {getCategories().map((c) => (
+              <li key={c.id}>
+                <Link href={`/danh-muc/${c.slug}`} className="transition hover:text-background">{c.name}</Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div>
+          <p className="text-sm font-semibold text-background">Hỗ trợ</p>
+          <ul className="mt-4 space-y-2.5 text-sm">
+            <li><Link href="/tra-cuu" className="transition hover:text-background">Tra cứu đơn hàng</Link></li>
+            <li><Link href="/dang-nhap" className="transition hover:text-background">Đăng nhập</Link></li>
+            <li><a href={SITE.zaloUrl} target="_blank" rel="noopener noreferrer" className="transition hover:text-background">Liên hệ Zalo</a></li>
+          </ul>
+        </div>
+      </div>
+      <div className="border-t border-white/10 py-5 text-center text-xs text-background/50">
+        © {new Date().getFullYear()} {SITE.name}. Đã đăng ký bản quyền.
+      </div>
+    </footer>
+  );
+}

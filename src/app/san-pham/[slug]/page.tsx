@@ -1,0 +1,69 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import Markdown from "react-markdown";
+import { getCategories, getProductBySlug, getProducts, getProductsByCategory } from "@/lib/catalog";
+import { ProductThumb } from "@/components/store/product-thumb";
+import { VariantPicker } from "@/components/store/variant-picker";
+import { ProductGrid, SectionHeading } from "@/components/store/sections";
+
+type Props = { params: Promise<{ slug: string }> };
+
+export function generateStaticParams() {
+  return getProducts().map((p) => ({ slug: p.slug }));
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const p = getProductBySlug((await params).slug);
+  return p ? { title: p.name, description: p.short_description } : { title: "Sản phẩm" };
+}
+
+export default async function ProductPage({ params }: Props) {
+  const product = getProductBySlug((await params).slug);
+  if (!product) notFound();
+  const cat = getCategories().find((c) => c.id === product.category_id);
+  const related = getProductsByCategory(product.category_id).filter((p) => p.id !== product.id).slice(0, 4);
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-8 lg:px-6">
+      <nav className="mb-5 text-sm text-muted-foreground" aria-label="Breadcrumb">
+        <Link href="/" className="hover:text-brand">Trang chủ</Link>
+        {cat && <> / <Link href={`/danh-muc/${cat.slug}`} className="hover:text-brand">{cat.name}</Link></>} /{" "}
+        <span className="text-foreground">{product.name}</span>
+      </nav>
+
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-12">
+        <div className="lg:sticky lg:top-40 lg:self-start">
+          <ProductThumb
+            name={product.name}
+            seed={product.slug}
+            imageUrl={product.thumbnail_url}
+            className="aspect-square w-full rounded-3xl text-5xl shadow-card"
+          />
+        </div>
+        <div>
+          {product.badge && <span className="mb-3 inline-block rounded-full bg-brand-soft px-3 py-1 text-xs font-semibold text-brand">{product.badge}</span>}
+          <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">{product.name}</h1>
+          <p className="mt-2 text-muted-foreground">{product.short_description}</p>
+          <div className="mt-6">
+            <VariantPicker product={product} />
+          </div>
+        </div>
+      </div>
+
+      <section className="mt-12 rounded-3xl border bg-card p-6 shadow-card sm:p-8">
+        <h2 className="mb-4 text-xl font-bold">Mô tả chi tiết</h2>
+        <div className="space-y-3 text-[15px] leading-7 text-foreground/85 [&_h2]:mb-2 [&_h2]:text-lg [&_h2]:font-bold [&_li]:ml-5 [&_li]:list-disc [&_strong]:font-semibold">
+          <Markdown>{product.description}</Markdown>
+        </div>
+      </section>
+
+      {related.length > 0 && (
+        <section className="mt-14">
+          <SectionHeading title="Sản phẩm liên quan" />
+          <ProductGrid products={related} />
+        </section>
+      )}
+    </div>
+  );
+}
