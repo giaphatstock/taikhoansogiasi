@@ -9,7 +9,7 @@ export async function POST() {
   return NextResponse.json(
     {
       error:
-        "Hệ thống đã bật xác nhận thanh toán tự động qua cổng Pay2S. Vui lòng chuyển khoản đúng nội dung, đơn sẽ tự duyệt sau 3-10 giây.",
+        "Hệ thống đã bật xác nhận thanh toán tự động qua cổng SePay. Vui lòng chuyển khoản đúng nội dung, đơn sẽ tự duyệt sau 3-10 giây.",
     },
     { status: 403 },
   );

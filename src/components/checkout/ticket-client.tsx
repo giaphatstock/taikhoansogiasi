@@ -106,7 +106,7 @@ export function TicketClient({ initialOrder, vietqr, company }: Props) {
               className="w-full max-w-[260px] rounded-2xl border bg-white p-2 shadow-sm"
             />
             <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
-              <QrCode className="size-3.5" /> Quét mã bằng App Ngân hàng bất kỳ (tự động duyệt qua Pay2S)
+              <QrCode className="size-3.5" /> Quét mã bằng App Ngân hàng bất kỳ (tự động duyệt qua SePay)
             </p>
           </div>
 
@@ -115,7 +115,7 @@ export function TicketClient({ initialOrder, vietqr, company }: Props) {
               <h2 className="text-lg font-bold">Thông tin chuyển khoản tự động</h2>
               <p className="mt-1 text-sm text-muted-foreground">
                 Chuyển <strong>đúng số tiền</strong> và <strong>đúng nội dung chuyển khoản</strong>. Hệ thống{" "}
-                <strong>Pay2S</strong> sẽ tự động xác nhận ngay khi tiền vào tài khoản (3–10 giây) mà bạn không cần bấm gì thêm.
+                <strong>SePay</strong> sẽ tự động xác nhận ngay khi tiền vào tài khoản (3–10 giây) mà bạn không cần bấm gì thêm.
               </p>
 
               <dl className="mt-4 divide-y rounded-2xl border bg-muted/20 px-4">
@@ -154,7 +154,7 @@ export function TicketClient({ initialOrder, vietqr, company }: Props) {
             <div className="space-y-3">
               <div className="flex items-center justify-center gap-2.5 rounded-xl border border-brand/30 bg-brand-soft px-4 py-3.5 text-sm font-semibold text-brand">
                 <Loader2 className="size-4 animate-spin" />
-                Đang chờ Pay2S xác nhận giao dịch từ ngân hàng...
+                Đang chờ SePay xác nhận giao dịch từ ngân hàng...
               </div>
               <p className="text-center text-xs text-muted-foreground">
                 Đã chuyển khoản nhưng sau 5 phút chưa tự động duyệt?{" "}

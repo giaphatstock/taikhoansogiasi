@@ -5,22 +5,6 @@ import { Check, Copy, Loader2, Save } from "lucide-react";
 import type { Role } from "@/components/auth/auth-provider";
 import { DEFAULT_COMPANY, DEFAULT_VIETQR, type CompanyConfig, type VietQRConfig } from "@/lib/vietqr";
 
-interface Pay2SState {
-  mode: "webhook" | "gateway";
-  webhook_token: string;
-  partner_code: string;
-  access_key: string;
-  secret_key: string;
-}
-
-const DEFAULT_PAY2S_STATE: Pay2SState = {
-  mode: "webhook",
-  webhook_token: "",
-  partner_code: "",
-  access_key: "",
-  secret_key: "",
-};
-
 interface UserRow {
   id: string;
   email: string;
@@ -56,7 +40,7 @@ export default function AdminSettingsPage() {
   const [users, setUsers] = useState<UserRow[]>([]);
   const [vietqr, setVietqr] = useState<VietQRConfig>(DEFAULT_VIETQR);
   const [company, setCompany] = useState<CompanyConfig>(DEFAULT_COMPANY);
-  const [pay2s, setPay2s] = useState<Pay2SState>(DEFAULT_PAY2S_STATE);
+  const [sepayKey, setSepayKey] = useState("");
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -68,11 +52,15 @@ export default function AdminSettingsPage() {
       return;
     }
     const uData = (await uRes.json()) as { users?: UserRow[] };
-    const sData = (await sRes.json()) as { vietqr?: VietQRConfig; company?: CompanyConfig; pay2s?: Pay2SState };
+    const sData = (await sRes.json()) as {
+      vietqr?: VietQRConfig;
+      company?: CompanyConfig;
+      sepay?: { api_key?: string };
+    };
     setUsers(uData.users ?? []);
     if (sData.vietqr) setVietqr(sData.vietqr);
     if (sData.company) setCompany(sData.company);
-    if (sData.pay2s) setPay2s(sData.pay2s);
+    if (sData.sepay?.api_key !== undefined) setSepayKey(sData.sepay.api_key);
   }, []);
 
   useEffect(() => {
@@ -102,10 +90,10 @@ export default function AdminSettingsPage() {
     const res = await fetch("/api/admin/settings", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ vietqr, company, pay2s }),
+      body: JSON.stringify({ vietqr, company, sepay: { api_key: sepayKey.trim() } }),
     });
     setSaving(false);
-    setMsg(res.ok ? "Đã lưu cấu hình hệ thống & Pay2S." : "Lỗi lưu cấu hình.");
+    setMsg(res.ok ? "Đã lưu cấu hình ngân hàng & SePay." : "Lỗi lưu cấu hình.");
   }
 
   if (error) return <div className="rounded-2xl border bg-card p-6 text-sm text-hot">{error}</div>;
@@ -116,7 +104,7 @@ export default function AdminSettingsPage() {
     <div className="space-y-8">
       <div>
         <h1 className="text-2xl font-extrabold tracking-tight">Phân quyền &amp; Cài đặt hệ thống</h1>
-        <p className="text-sm text-muted-foreground">Cấu hình ngân hàng VietQR, cổng thanh toán tự động Pay2S và phân quyền.</p>
+        <p className="text-sm text-muted-foreground">Cấu hình ngân hàng VietQR, xác nhận chuyển khoản tự động SePay và phân quyền.</p>
       </div>
 
       {msg && <p className="rounded-xl bg-brand-soft px-4 py-2.5 text-sm font-medium text-brand">{msg}</p>}
@@ -125,7 +113,7 @@ export default function AdminSettingsPage() {
         <h2 className="text-base font-bold">1. Cấu hình Ngân hàng VietQR</h2>
         <div className="grid gap-3 sm:grid-cols-3">
           <label className="text-xs font-semibold">
-            Mã ngân hàng (VD: MB, VCB, ACB, TCB)
+            Mã ngân hàng (VD: TCB, MB, VCB, ACB)
             <input value={vietqr.bank_id} onChange={(e) => setVietqr({ ...vietqr, bank_id: e.target.value })} className="mt-1 h-10 w-full rounded-xl border px-3 text-sm" />
           </label>
           <label className="text-xs font-semibold">
@@ -140,57 +128,24 @@ export default function AdminSettingsPage() {
 
         <div className="space-y-4 border-t pt-5">
           <div>
-            <h2 className="text-base font-bold">2. Cổng thanh toán tự động Pay2S (Chống bấm láo 100%)</h2>
+            <h2 className="text-base font-bold">2. Xác nhận chuyển khoản tự động SePay (Techcombank, MB, ACB, VCB...)</h2>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              Đơn hàng chỉ được duyệt khi Pay2S xác nhận tiền thực sự vào ngân hàng đúng số tiền và đúng mã Ticket.
+              Khách không thể bấm xác nhận giả. Đơn hàng chỉ tự động duyệt khi SePay báo tiền thực sự vào tài khoản đúng số tiền và mã Ticket.
             </p>
           </div>
 
-          <div className="grid gap-2">
-            <CopyLine label="Webhook URL (dán vào mục Webhook trên Pay2S)" value={`${origin}/api/payment/pay2s/webhook`} />
-            <CopyLine label="IPN URL (dùng cho chế độ Gateway)" value={`${origin}/api/payment/pay2s/ipn`} />
-          </div>
+          <CopyLine label="Webhook URL (dán vào SePay → Tích hợp WebHooks)" value={`${origin}/api/payment/sepay/webhook`} />
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="text-xs font-semibold">
-              Chế độ hoạt động
-              <select
-                value={pay2s.mode}
-                onChange={(e) => setPay2s({ ...pay2s, mode: e.target.value as "webhook" | "gateway" })}
-                className="mt-1 h-10 w-full rounded-xl border bg-background px-3 text-sm font-medium"
-              >
-                <option value="webhook">VietQR trên Web + Pay2S Webhook tự duyệt (Khuyên dùng)</option>
-                <option value="gateway">Chuyển hướng sang trang cổng thanh toán Pay2S Gateway</option>
-              </select>
-            </label>
-            <label className="text-xs font-semibold">
-              Webhook Bearer Token (lấy từ Pay2S → Webhook)
-              <input
-                type="password"
-                value={pay2s.webhook_token}
-                onChange={(e) => setPay2s({ ...pay2s, webhook_token: e.target.value })}
-                placeholder="Dán Token Webhook Pay2S"
-                className="mt-1 h-10 w-full rounded-xl border px-3 font-mono text-sm"
-              />
-            </label>
-          </div>
-
-          {pay2s.mode === "gateway" && (
-            <div className="grid gap-3 rounded-2xl border bg-muted/20 p-4 sm:grid-cols-3">
-              <label className="text-xs font-semibold">
-                Partner Code
-                <input value={pay2s.partner_code} onChange={(e) => setPay2s({ ...pay2s, partner_code: e.target.value })} className="mt-1 h-10 w-full rounded-xl border bg-card px-3 font-mono text-sm" />
-              </label>
-              <label className="text-xs font-semibold">
-                Access Key
-                <input value={pay2s.access_key} onChange={(e) => setPay2s({ ...pay2s, access_key: e.target.value })} className="mt-1 h-10 w-full rounded-xl border bg-card px-3 font-mono text-sm" />
-              </label>
-              <label className="text-xs font-semibold">
-                Secret Key
-                <input type="password" value={pay2s.secret_key} onChange={(e) => setPay2s({ ...pay2s, secret_key: e.target.value })} className="mt-1 h-10 w-full rounded-xl border bg-card px-3 font-mono text-sm" />
-              </label>
-            </div>
-          )}
+          <label className="block text-xs font-semibold">
+            SePay Webhook API Key (chọn kiểu chứng thực &quot;API Key&quot; trên SePay và dán cùng 1 chuỗi bí mật vào cả 2 bên)
+            <input
+              type="password"
+              value={sepayKey}
+              onChange={(e) => setSepayKey(e.target.value)}
+              placeholder="VD: sepay_secret_aigiasi_2026"
+              className="mt-1 h-10 w-full rounded-xl border px-3 font-mono text-sm"
+            />
+          </label>
         </div>
 
         <h2 className="border-t pt-5 text-base font-bold">3. Thông tin thương hiệu trên Báo giá</h2>
