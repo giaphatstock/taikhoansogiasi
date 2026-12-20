@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { generateCode } from "@/lib/vietqr";
+import { createPay2SGatewayOrder, loadPay2SAndBankConfig } from "@/lib/pay2s";
 
 interface CreateOrderBody {
   customer_name?: string;
@@ -147,5 +148,24 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Lỗi lưu chi tiết đơn hàng." }, { status: 500 });
   }
 
-  return NextResponse.json({ ticket_code: createdOrder.ticket_code, id: createdOrder.id }, { status: 201 });
+  // If Pay2S Gateway mode is active & configured, create hosted Pay2S checkout link
+  let payUrl: string | null = null;
+  try {
+    const { pay2s, vietqr } = await loadPay2SAndBankConfig();
+    if (pay2s.mode === "gateway" && pay2s.partner_code && pay2s.access_key && pay2s.secret_key) {
+      const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || new URL(req.url).origin;
+      const gw = await createPay2SGatewayOrder({
+        ticketCode: createdOrder.ticket_code,
+        amount: totalAmount,
+        pay2s,
+        vietqr,
+        siteUrl,
+      });
+      if (gw.payUrl) payUrl = gw.payUrl;
+    }
+  } catch {
+    /* fallback to in-app VietQR + Pay2S Webhook page */
+  }
+
+  return NextResponse.json({ ticket_code: createdOrder.ticket_code, id: createdOrder.id, payUrl }, { status: 201 });
 }

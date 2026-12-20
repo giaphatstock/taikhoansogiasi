@@ -6,7 +6,7 @@ import { Check, CheckCircle2, Clock, Copy, Loader2, MessageCircle, QrCode, Shiel
 import { formatVND } from "@/lib/format";
 import { SITE } from "@/lib/site";
 import { buildVietQRUrl, type CompanyConfig, type VietQRConfig } from "@/lib/vietqr";
-import { ORDER_STATUS_META, type Order } from "@/types/order";
+import { ORDER_STATUS_META, type Order, type OrderStatus } from "@/types/order";
 
 interface Props {
   initialOrder: Order;
@@ -40,42 +40,45 @@ function CopyButton({ value, label }: { value: string; label: string }) {
 export function TicketClient({ initialOrder, vietqr, company }: Props) {
   const [order, setOrder] = useState<Order>(initialOrder);
   const [secondsLeft, setSecondsLeft] = useState(15 * 60);
-  const [confirming, setConfirming] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
+  // Countdown timer
   useEffect(() => {
     if (order.status !== "pending_payment") return;
     const t = setInterval(() => setSecondsLeft((s) => Math.max(0, s - 1)), 1000);
     return () => clearInterval(t);
   }, [order.status]);
 
+  // Automatic real-time payment polling (every 3s) — only updates when Pay2S confirms real bank transfer
+  useEffect(() => {
+    if (order.status !== "pending_payment") return;
+    let active = true;
+    const check = async () => {
+      try {
+        const res = await fetch(`/api/orders/${encodeURIComponent(order.ticket_code)}/status`, { cache: "no-store" });
+        if (!res.ok) return;
+        const data = (await res.json()) as { status?: OrderStatus };
+        if (active && data.status && data.status !== "pending_payment") {
+          setOrder((prev) => ({ ...prev, status: data.status! }));
+        }
+      } catch {
+        /* ignore transient network errors */
+      }
+    };
+    const interval = setInterval(() => void check(), 3000);
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
+  }, [order.status, order.ticket_code]);
+
   const mins = String(Math.floor(secondsLeft / 60)).padStart(2, "0");
   const secs = String(secondsLeft % 60).padStart(2, "0");
   const statusMeta = ORDER_STATUS_META[order.status];
-  const qrUrl = buildVietQRUrl(vietqr, order.total_amount, order.ticket_code);
+  // Use hyphen-free transfer content so every Vietnamese bank preserves the exact code for Pay2S matching
+  const transferContent = order.ticket_code.replace(/[^A-Za-z0-9]/g, "");
+  const qrUrl = buildVietQRUrl(vietqr, order.total_amount, transferContent);
   const zaloUrl = company.zalo_url || SITE.zaloUrl;
   const zaloPhone = company.zalo || SITE.zaloPhone;
-
-  async function confirmTransfer() {
-    setError(null);
-    setConfirming(true);
-    try {
-      const res = await fetch(`/api/orders/${encodeURIComponent(order.ticket_code)}/confirm-payment`, {
-        method: "POST",
-      });
-      const data = (await res.json()) as { ok?: boolean; status?: Order["status"]; error?: string };
-      if (!res.ok) {
-        setError(data.error ?? "Không thể xác nhận. Vui lòng thử lại.");
-        setConfirming(false);
-        return;
-      }
-      setOrder((prev) => ({ ...prev, status: data.status ?? "paid_processing" }));
-    } catch {
-      setError("Lỗi kết nối máy chủ.");
-    } finally {
-      setConfirming(false);
-    }
-  }
 
   return (
     <div className="mx-auto max-w-4xl space-y-6 px-4 py-8 lg:px-6">
@@ -103,15 +106,16 @@ export function TicketClient({ initialOrder, vietqr, company }: Props) {
               className="w-full max-w-[260px] rounded-2xl border bg-white p-2 shadow-sm"
             />
             <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
-              <QrCode className="size-3.5" /> Mở ứng dụng ngân hàng bất kỳ để quét mã
+              <QrCode className="size-3.5" /> Quét mã bằng App Ngân hàng bất kỳ (tự động duyệt qua Pay2S)
             </p>
           </div>
 
           <div className="flex flex-col justify-between space-y-5">
             <div>
-              <h2 className="text-lg font-bold">Thông tin chuyển khoản</h2>
+              <h2 className="text-lg font-bold">Thông tin chuyển khoản tự động</h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Vui lòng chuyển <strong>đúng số tiền</strong> và <strong>đúng nội dung chuyển khoản</strong> để hệ thống xác nhận nhanh nhất.
+                Chuyển <strong>đúng số tiền</strong> và <strong>đúng nội dung chuyển khoản</strong>. Hệ thống{" "}
+                <strong>Pay2S</strong> sẽ tự động xác nhận ngay khi tiền vào tài khoản (3–10 giây) mà bạn không cần bấm gì thêm.
               </p>
 
               <dl className="mt-4 divide-y rounded-2xl border bg-muted/20 px-4">
@@ -140,24 +144,25 @@ export function TicketClient({ initialOrder, vietqr, company }: Props) {
                 <div className="flex items-center justify-between gap-2 py-3 text-sm">
                   <dt className="text-muted-foreground">Nội dung CK</dt>
                   <dd className="flex items-center gap-2 font-mono font-bold text-hot">
-                    {order.ticket_code}
-                    <CopyButton value={order.ticket_code} label="nội dung chuyển khoản" />
+                    {transferContent}
+                    <CopyButton value={transferContent} label="nội dung chuyển khoản" />
                   </dd>
                 </div>
               </dl>
             </div>
 
-            {error && <p className="rounded-xl bg-hot/10 px-4 py-2.5 text-sm text-hot">{error}</p>}
-
-            <button
-              type="button"
-              disabled={confirming}
-              onClick={confirmTransfer}
-              className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand font-semibold text-brand-foreground shadow-card transition hover:opacity-90 disabled:opacity-60"
-            >
-              {confirming ? <Loader2 className="size-4 animate-spin" /> : <CheckCircle2 className="size-5" />}
-              Tôi đã chuyển khoản
-            </button>
+            <div className="space-y-3">
+              <div className="flex items-center justify-center gap-2.5 rounded-xl border border-brand/30 bg-brand-soft px-4 py-3.5 text-sm font-semibold text-brand">
+                <Loader2 className="size-4 animate-spin" />
+                Đang chờ Pay2S xác nhận giao dịch từ ngân hàng...
+              </div>
+              <p className="text-center text-xs text-muted-foreground">
+                Đã chuyển khoản nhưng sau 5 phút chưa tự động duyệt?{" "}
+                <a href={zaloUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-brand hover:underline">
+                  Liên hệ Zalo {zaloPhone}
+                </a>
+              </p>
+            </div>
           </div>
         </div>
       ) : (
@@ -167,7 +172,7 @@ export function TicketClient({ initialOrder, vietqr, company }: Props) {
               <CheckCircle2 className="size-6" />
             </span>
             <div className="space-y-3">
-              <h2 className="text-xl font-extrabold tracking-tight">Xác nhận tiếp nhận Ticket thành công!</h2>
+              <h2 className="text-xl font-extrabold tracking-tight">Thanh toán đã được xác nhận tự động!</h2>
               <p className="text-sm leading-6 text-foreground/90 sm:text-base">
                 Đơn hàng của bạn đã được tạo thành công và sẽ được hệ thống xử lý trong vòng <strong>24 giờ</strong>. Nếu quá
                 trình xử lý bị chậm trễ, vui lòng liên hệ Zalo <strong>{zaloPhone}</strong> để được hỗ trợ và hoàn tiền.

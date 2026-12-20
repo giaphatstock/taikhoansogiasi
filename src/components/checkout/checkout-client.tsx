@@ -59,13 +59,17 @@ export function CheckoutClient() {
           items: lines.map((l) => ({ variantId: l.variantId, quantity: l.quantity })),
         }),
       });
-      const data = (await res.json()) as { ticket_code?: string; error?: string };
+      const data = (await res.json()) as { ticket_code?: string; payUrl?: string | null; error?: string };
       if (!res.ok || !data.ticket_code) {
         setError(data.error ?? "Không thể tạo đơn hàng. Vui lòng thử lại.");
         setSubmitting(false);
         return;
       }
       clear();
+      if (data.payUrl) {
+        window.location.assign(data.payUrl);
+        return;
+      }
       router.push(`/don-hang/${encodeURIComponent(data.ticket_code)}`);
     } catch {
       setError("Lỗi kết nối máy chủ. Vui lòng thử lại.");
