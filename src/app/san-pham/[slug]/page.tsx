@@ -40,6 +40,8 @@ export default async function ProductPage({ params }: Props) {
             name={product.name}
             seed={product.slug}
             imageUrl={product.thumbnail_url}
+            priority
+            sizes="(max-width: 768px) 100vw, 50vw"
             className="aspect-square w-full rounded-3xl text-5xl shadow-card"
           />
         </div>

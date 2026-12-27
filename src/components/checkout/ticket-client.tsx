@@ -102,6 +102,8 @@ export function TicketClient({ initialOrder, vietqr, company }: Props) {
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={qrUrl}
+              width={260}
+              height={260}
               alt={`Mã VietQR thanh toán ${order.ticket_code}`}
               className="w-full max-w-[260px] rounded-2xl border bg-white p-2 shadow-sm"
             />

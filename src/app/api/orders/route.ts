@@ -44,14 +44,15 @@ export async function POST(req: Request) {
     );
   }
 
-  // Optional logged-in user
-  let userId: string | null = null;
-  try {
-    const sb = await createClient();
-    const { data } = await sb.auth.getUser();
-    userId = data.user?.id ?? null;
-  } catch {
-    /* guest checkout */
+  // Optional logged-in user (kept on getUser(): order creation is a sensitive write)
+  async function getUserIdOrNull(): Promise<string | null> {
+    try {
+      const sb = await createClient();
+      const { data } = await sb.auth.getUser();
+      return data.user?.id ?? null;
+    } catch {
+      return null; /* guest checkout */
+    }
   }
 
   const admin = createAdminClient();
@@ -63,10 +64,17 @@ export async function POST(req: Request) {
     );
   }
 
-  const { data: variants, error: varErr } = await admin
-    .from("product_variants")
-    .select("id, product_id, name, sale_price, stock_status, products(id, name, is_active)")
-    .in("id", variantIds);
+  // Independent round-trips run in parallel.
+  const [userId, variantsRes, partner, payConfig] = await Promise.all([
+    getUserIdOrNull(),
+    admin
+      .from("product_variants")
+      .select("id, product_id, name, sale_price, stock_status, products(id, name, is_active)")
+      .in("id", variantIds),
+    getActivePartner(),
+    loadPay2SAndBankConfig().catch(() => null),
+  ]);
+  const { data: variants, error: varErr } = variantsRes;
 
   if (varErr || !variants || variants.length === 0) {
     return NextResponse.json({ error: "Không tìm thấy gói sản phẩm hợp lệ trong hệ thống." }, { status: 400 });
@@ -81,7 +89,6 @@ export async function POST(req: Request) {
     products: { id: string; name: string; is_active: boolean } | null;
   }
 
-  const partner = await getActivePartner();
   const byId = new Map((variants as unknown as DbVariant[]).map((v) => [v.id, v]));
   const orderItems: {
     product_id: string;
@@ -163,7 +170,8 @@ export async function POST(req: Request) {
   // If Pay2S Gateway mode is active & configured, create hosted Pay2S checkout link
   let payUrl: string | null = null;
   try {
-    const { pay2s, vietqr } = await loadPay2SAndBankConfig();
+    if (!payConfig) throw new Error("pay config unavailable");
+    const { pay2s, vietqr } = payConfig;
     if (pay2s.mode === "gateway" && pay2s.partner_code && pay2s.access_key && pay2s.secret_key) {
       const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || new URL(req.url).origin;
       const gw = await createPay2SGatewayOrder({
