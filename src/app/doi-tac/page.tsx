@@ -197,6 +197,12 @@ export default function PartnerPortalPage() {
   const sampleSell = previewPrice(sampleBase, markup);
   const sampleProfit = sampleSell - sampleBase;
 
+  const requestedAmount = Number(amount) || 0;
+  const isOverBalance = requestedAmount > data.balance.available;
+  const isBelowMin = amount.trim() !== "" && requestedAmount < 10000;
+  const canSubmitPayout =
+    !submittingPayout && requestedAmount >= 10000 && requestedAmount <= data.balance.available && data.balance.available >= 10000;
+
   return (
     <div className="mx-auto max-w-6xl space-y-8 px-4 py-8 lg:px-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -237,13 +243,18 @@ export default function PartnerPortalPage() {
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Markup slider 0 - 100% */}
         <form onSubmit={saveMarkup} className="space-y-5 rounded-3xl border bg-card p-6 shadow-card">
-          <div className="flex items-center justify-between">
-            <h2 className="flex items-center gap-2 text-lg font-bold">
-              <Percent className="size-5 text-brand" /> Chỉnh % Lợi nhuận (0% – 100%)
-            </h2>
-            <span className="rounded-full bg-brand px-3.5 py-1 text-sm font-extrabold text-brand-foreground tabular-nums">
-              +{markup}%
-            </span>
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 text-lg font-bold">
+                <Percent className="size-5 text-brand" /> Chỉnh % Lợi nhuận toàn bộ (0% – 100%)
+              </h2>
+              <span className="shrink-0 rounded-full bg-brand px-3.5 py-1 text-sm font-extrabold text-brand-foreground tabular-nums">
+                +{markup}%
+              </span>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Áp dụng chung cho toàn bộ sản phẩm. <strong>Ghi chú:</strong> Nếu muốn chỉnh riêng cho từng sản phẩm cụ thể, vui lòng chỉnh ở bảng bên dưới.
+            </p>
           </div>
 
           <div className="space-y-3 rounded-2xl bg-muted/40 p-4">
@@ -307,26 +318,48 @@ export default function PartnerPortalPage() {
             <h2 className="text-lg font-bold">Yêu cầu rút hoa hồng</h2>
             <button
               type="button"
+              disabled={data.balance.available <= 0}
               onClick={() => setAmount(String(data.balance.available))}
-              className="text-xs font-semibold text-brand hover:underline"
+              className="text-xs font-semibold text-brand hover:underline disabled:opacity-40"
             >
-              Rút tất cả ({formatVND(data.balance.available)})
+              Rút tất cả
             </button>
           </div>
 
-          <label className="block text-xs font-semibold">
-            Số tiền muốn rút (VND, tối thiểu 10.000đ) *
-            <input
-              type="number"
-              required
-              min={10000}
-              max={data.balance.available}
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              placeholder="VD: 100000"
-              className="mt-1 h-10 w-full rounded-xl border px-3 text-sm font-bold"
-            />
-          </label>
+          <div className="flex items-center justify-between rounded-2xl border border-brand/25 bg-brand-soft/60 px-4 py-3">
+            <span className="text-xs font-semibold text-muted-foreground">Số dư tiếp thị khả dụng</span>
+            <span className="text-lg font-extrabold text-brand tabular-nums">{formatVND(data.balance.available)}</span>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold">
+              Số tiền muốn rút (VND, tối thiểu 10.000đ) *
+              <input
+                type="number"
+                required
+                min={10000}
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                placeholder="VD: 100000"
+                className={`mt-1 h-10 w-full rounded-xl border px-3 text-sm font-bold outline-none ${
+                  isOverBalance || isBelowMin ? "border-hot focus:border-hot" : "focus:border-brand"
+                }`}
+              />
+            </label>
+            {isOverBalance && (
+              <p className="text-xs font-semibold text-hot">
+                Số dư không đủ để rút (Khả dụng: {formatVND(data.balance.available)}, bạn nhập: {formatVND(requestedAmount)}).
+              </p>
+            )}
+            {!isOverBalance && isBelowMin && (
+              <p className="text-xs font-semibold text-hot">Số tiền rút tối thiểu là 10.000đ.</p>
+            )}
+            {!isOverBalance && !isBelowMin && requestedAmount >= 10000 && (
+              <p className="text-xs font-semibold text-emerald-600">
+                ✓ Đủ số dư để rút — Số dư còn lại sau rút: {formatVND(data.balance.available - requestedAmount)}
+              </p>
+            )}
+          </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="text-xs font-semibold">
@@ -353,10 +386,11 @@ export default function PartnerPortalPage() {
 
           <button
             type="submit"
-            disabled={submittingPayout || data.balance.available < 10000}
-            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 font-semibold text-white shadow-card hover:bg-emerald-700 disabled:opacity-50"
+            disabled={!canSubmitPayout}
+            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 font-semibold text-white shadow-card hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {submittingPayout && <Loader2 className="size-4 animate-spin" />} Gửi yêu cầu rút tiền
+            {submittingPayout && <Loader2 className="size-4 animate-spin" />}
+            {data.balance.available < 10000 ? "Chưa đủ số dư tối thiểu (10.000đ)" : isOverBalance ? "Số dư không đủ để rút" : "Gửi yêu cầu rút tiền"}
           </button>
         </form>
       </div>
