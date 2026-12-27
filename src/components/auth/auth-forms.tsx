@@ -2,9 +2,11 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { AuthForm } from "./auth-form";
+import { useAuth } from "./auth-provider";
 
 export function LoginForm() {
   const router = useRouter();
+  const { refreshAuth } = useAuth();
   const params = useSearchParams();
   const next = params.get("next");
   const safeNext = next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
@@ -20,6 +22,7 @@ export function LoginForm() {
         });
         const data = (await res.json()) as { ok?: boolean; error?: string };
         if (!res.ok) return data.error ?? "Email hoặc mật khẩu không đúng.";
+        await refreshAuth();
         router.replace(safeNext);
         router.refresh();
         return null;
@@ -30,6 +33,7 @@ export function LoginForm() {
 
 export function RegisterForm() {
   const router = useRouter();
+  const { refreshAuth } = useAuth();
   return (
     <AuthForm
       mode="register"
@@ -48,6 +52,7 @@ export function RegisterForm() {
           body: JSON.stringify({ email, password }),
         });
         if (!loginRes.ok) return "Tạo tài khoản thành công! Vui lòng đăng nhập.";
+        await refreshAuth();
         router.replace("/");
         router.refresh();
         return null;

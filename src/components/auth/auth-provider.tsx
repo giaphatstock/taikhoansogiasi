@@ -16,6 +16,7 @@ interface AuthValue {
   user: User | null;
   profile: Profile | null;
   loading: boolean;
+  refreshAuth: () => Promise<void>;
   signOut: () => Promise<void>;
 }
 
@@ -51,12 +52,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => sub.subscription.unsubscribe();
   }, [supabase, loadProfile]);
 
+  const refreshAuth = useCallback(async () => {
+    const { data } = await supabase.auth.getUser();
+    await loadProfile(data.user);
+  }, [supabase, loadProfile]);
+
   const signOut = useCallback(async () => {
     await supabase.auth.signOut();
     window.location.replace(window.location.origin);
   }, [supabase]);
 
-  const value = useMemo(() => ({ user, profile, loading, signOut }), [user, profile, loading, signOut]);
+  const value = useMemo(
+    () => ({ user, profile, loading, refreshAuth, signOut }),
+    [user, profile, loading, refreshAuth, signOut],
+  );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
