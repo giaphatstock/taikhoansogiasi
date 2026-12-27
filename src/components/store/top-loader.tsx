@@ -43,8 +43,8 @@ export function TopLoader() {
   return (
     <div className="pointer-events-none fixed inset-x-0 top-0 z-[100] h-[3px] overflow-hidden bg-transparent">
       <div
-        className={`h-full bg-gradient-to-r from-brand via-[oklch(0.65_0.22_310)] to-brand transition-all duration-300 ease-out ${
-          state === "loading" ? "w-4/5 opacity-100" : "w-full opacity-0"
+        className={`h-full w-full origin-left bg-brand transition-[transform,opacity] duration-200 ease-out ${
+          state === "loading" ? "scale-x-[0.82] opacity-100" : "scale-x-100 opacity-0"
         }`}
       />
     </div>

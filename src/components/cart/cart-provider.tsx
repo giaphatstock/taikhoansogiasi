@@ -87,20 +87,23 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   const clear = useCallback(() => write(EMPTY), []);
 
+  const open = useCallback(() => setIsOpen(true), []);
+  const close = useCallback(() => setIsOpen(false), []);
+
   const value = useMemo<CartContextValue>(
     () => ({
       lines,
       count: lines.reduce((s, l) => s + l.quantity, 0),
       total: lines.reduce((s, l) => s + l.quantity * l.unitPrice, 0),
       isOpen,
-      open: () => setIsOpen(true),
-      close: () => setIsOpen(false),
+      open,
+      close,
       add,
       setQuantity,
       remove,
       clear,
     }),
-    [lines, isOpen, add, setQuantity, remove, clear],
+    [lines, isOpen, open, close, add, setQuantity, remove, clear],
   );
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;

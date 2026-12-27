@@ -28,6 +28,7 @@ interface Props {
   /** Mark above-the-fold images to preload instead of lazy-loading. */
   priority?: boolean;
   sizes?: string;
+  fit?: "cover" | "contain";
 }
 
 /** Brand-tinted thumbnail tile. Uses the uploaded image when available, otherwise a generated monogram. */
@@ -38,11 +39,23 @@ export function ProductThumb({
   className = "",
   priority = false,
   sizes = "(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw",
+  fit = "cover",
 }: Props) {
+  const fitClass = fit === "contain" ? "object-contain rounded-lg" : "object-cover";
   if (imageUrl) {
     if (!isOptimizable(imageUrl)) {
-      // eslint-disable-next-line @next/next/no-img-element
-      return <img src={imageUrl} alt={name} width={400} height={400} loading="lazy" className={`object-cover ${className}`} />;
+      return (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={imageUrl}
+          alt={name}
+          width={400}
+          height={400}
+          decoding="async"
+          loading={priority ? "eager" : "lazy"}
+          className={`${fitClass} ${className}`}
+        />
+      );
     }
     return (
       <Image
@@ -52,7 +65,7 @@ export function ProductThumb({
         height={400}
         sizes={sizes}
         priority={priority}
-        className={`object-cover ${className}`}
+        className={`${fitClass} ${className}`}
       />
     );
   }

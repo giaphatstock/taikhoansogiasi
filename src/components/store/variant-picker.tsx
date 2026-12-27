@@ -3,15 +3,24 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Check, ShieldCheck, ShoppingCart, Zap } from "lucide-react";
-import type { Product } from "@/types/catalog";
+import type { Product, StockStatus } from "@/types/catalog";
 import { useCart } from "@/components/cart/cart-provider";
 import { discountPercent, formatVND } from "@/lib/format";
 
-const stockLabel = {
-  in_stock: { text: "Còn hàng", cls: "text-success" },
-  low_stock: { text: "Sắp hết", cls: "text-amber-600" },
-  out_of_stock: { text: "Hết hàng", cls: "text-hot" },
-} as const;
+const stockBadge: Record<StockStatus, { text: string; cls: string }> = {
+  in_stock: {
+    text: "Còn hàng",
+    cls: "bg-success/10 text-success",
+  },
+  low_stock: {
+    text: "Sắp hết",
+    cls: "bg-amber-700/10 text-amber-700",
+  },
+  out_of_stock: {
+    text: "Hết hàng",
+    cls: "bg-hot/10 text-hot",
+  },
+};
 
 export function VariantPicker({ product }: { product: Product }) {
   const router = useRouter();
@@ -37,7 +46,7 @@ export function VariantPicker({ product }: { product: Product }) {
 
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl bg-brand-soft p-5">
+      <div className="rounded-2xl border border-brand/15 bg-brand-soft/80 p-5">
         <div className="flex flex-wrap items-end gap-x-3 gap-y-1">
           <span className="text-3xl font-extrabold text-brand tabular-nums sm:text-4xl">{formatVND(v.sale_price)}</span>
           {pct > 0 && (
@@ -47,34 +56,64 @@ export function VariantPicker({ product }: { product: Product }) {
             </>
           )}
         </div>
-        {saved > 0 && <p className="mt-1 text-sm text-success">Bạn tiết kiệm {formatVND(saved)}</p>}
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+          {saved > 0 && <p className="font-medium text-success">Bạn tiết kiệm {formatVND(saved)}</p>}
+          <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${stockBadge[v.stock_status].cls}`}>
+            {stockBadge[v.stock_status].text}
+          </span>
+        </div>
       </div>
 
       <fieldset>
-        <legend className="mb-3 text-sm font-semibold">Chọn gói</legend>
-        <div className="grid gap-2.5 sm:grid-cols-2">
+        <legend className="mb-3 text-sm font-semibold text-foreground">Chọn gói</legend>
+        <div className="grid gap-2.5 sm:grid-cols-2" role="radiogroup" aria-label="Các gói sản phẩm">
           {product.variants.map((x) => {
             const active = x.id === selectedId;
             const disabled = x.stock_status === "out_of_stock";
             const p = discountPercent(x.original_price, x.sale_price);
+            const badge = stockBadge[x.stock_status];
+
             return (
               <button
                 key={x.id}
                 type="button"
+                role="radio"
+                aria-checked={active}
                 disabled={disabled}
-                aria-pressed={active}
                 onClick={() => setSelectedId(x.id)}
-                className={`relative rounded-xl border-2 p-3.5 text-left transition duration-200 ${
-                  active ? "border-brand bg-brand-soft shadow-card" : "border-border bg-card hover:border-brand/50"
-                } ${disabled ? "cursor-not-allowed opacity-50" : ""}`}
+                className={`relative flex flex-col justify-between rounded-xl border-2 p-3.5 text-left transition-[transform,opacity] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${
+                  active
+                    ? "border-brand bg-brand-soft/85 shadow-card ring-1 ring-brand/15"
+                    : disabled
+                      ? "cursor-not-allowed border-border/80 bg-muted/45"
+                      : "border-border bg-card hover:border-brand/50 active:scale-[0.99]"
+                }`}
               >
-                {active && <Check className="absolute right-3 top-3 size-4 text-brand" />}
-                <p className="pr-6 text-sm font-semibold">{x.name}</p>
-                <p className="mt-1 flex items-baseline gap-2">
-                  <span className="font-bold text-brand tabular-nums">{formatVND(x.sale_price)}</span>
-                  {p > 0 && <span className="text-xs text-hot">-{p}%</span>}
-                </p>
-                <p className={`mt-1 text-xs font-medium ${stockLabel[x.stock_status].cls}`}>{stockLabel[x.stock_status].text}</p>
+                <div className="flex items-start justify-between gap-2">
+                  <p className={`text-sm font-semibold leading-snug ${disabled ? "text-foreground/75" : "text-foreground"}`}>
+                    {x.name}
+                  </p>
+                  {active ? (
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-brand px-2 py-0.5 text-[11px] font-semibold text-brand-foreground">
+                      <Check className="size-3" aria-hidden /> Đang chọn
+                    </span>
+                  ) : (
+                    <span className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${badge.cls}`}>
+                      {badge.text}
+                    </span>
+                  )}
+                </div>
+
+                <div className="mt-2.5 flex items-baseline gap-2">
+                  <span className={`text-base font-bold tabular-nums ${disabled ? "text-foreground/75" : "text-brand"}`}>
+                    {formatVND(x.sale_price)}
+                  </span>
+                  {p > 0 && (
+                    <span className={`text-xs font-semibold tabular-nums ${disabled ? "text-muted-foreground" : "text-hot"}`}>
+                      -{p}%
+                    </span>
+                  )}
+                </div>
               </button>
             );
           })}
@@ -82,39 +121,59 @@ export function VariantPicker({ product }: { product: Product }) {
       </fieldset>
 
       <div className="flex items-center gap-3">
-        <span className="text-sm font-semibold">Số lượng</span>
-        <div className="inline-flex items-center rounded-xl border bg-card">
-          <button aria-label="Giảm" onClick={() => setQty((q) => Math.max(1, q - 1))} className="px-3.5 py-2 text-lg transition hover:bg-muted">−</button>
-          <span className="w-10 text-center font-semibold tabular-nums">{qty}</span>
-          <button aria-label="Tăng" onClick={() => setQty((q) => Math.min(99, q + 1))} className="px-3.5 py-2 text-lg transition hover:bg-muted">+</button>
+        <span className="text-sm font-semibold text-foreground" id="qty-label">
+          Số lượng
+        </span>
+        <div className="inline-flex items-center rounded-xl border bg-card" role="group" aria-labelledby="qty-label">
+          <button
+            type="button"
+            aria-label="Giảm số lượng"
+            onClick={() => setQty((q) => Math.max(1, q - 1))}
+            className="grid size-10 place-items-center rounded-l-xl text-lg transition-opacity duration-150 hover:bg-muted active:opacity-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            −
+          </button>
+          <span className="w-10 text-center font-semibold tabular-nums" aria-live="polite">
+            {qty}
+          </span>
+          <button
+            type="button"
+            aria-label="Tăng số lượng"
+            onClick={() => setQty((q) => Math.min(99, q + 1))}
+            className="grid size-10 place-items-center rounded-r-xl text-lg transition-opacity duration-150 hover:bg-muted active:opacity-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            +
+          </button>
         </div>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
         <button
+          type="button"
           disabled={soldOut}
           onClick={() => add(line, qty)}
-          className="inline-flex items-center justify-center gap-2 rounded-xl border-2 border-brand bg-card py-3.5 font-semibold text-brand transition hover:bg-brand-soft disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex items-center justify-center gap-2 rounded-xl border-2 border-brand bg-card py-3.5 font-semibold text-brand transition-[transform,opacity] duration-150 hover:bg-brand-soft active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <ShoppingCart className="size-5" /> Thêm vào giỏ
+          <ShoppingCart className="size-5" aria-hidden /> Thêm vào giỏ
         </button>
         <button
+          type="button"
           disabled={soldOut}
           onClick={() => {
             add(line, qty, false);
             router.push("/checkout");
           }}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand py-3.5 font-semibold text-brand-foreground shadow-card transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand py-3.5 font-semibold text-brand-foreground shadow-card transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <Zap className="size-5" /> Mua ngay
+          <Zap className="size-5" aria-hidden /> Mua ngay
         </button>
       </div>
 
       <div className="flex items-start gap-3 rounded-xl border bg-card p-4 text-sm">
-        <ShieldCheck className="mt-0.5 size-5 shrink-0 text-success" />
+        <ShieldCheck className="mt-0.5 size-5 shrink-0 text-success" aria-hidden />
         <div>
-          <p className="font-semibold">Chính sách bảo hành</p>
-          <p className="text-muted-foreground">{v.warranty_policy}</p>
+          <p className="font-semibold text-foreground">Chính sách bảo hành</p>
+          <p className="mt-0.5 text-muted-foreground">{v.warranty_policy}</p>
         </div>
       </div>
     </div>

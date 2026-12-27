@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
 import { Be_Vietnam_Pro } from "next/font/google";
 import "./globals.css";
@@ -17,16 +17,38 @@ const beVietnam = Be_Vietnam_Pro({
   display: "swap",
 });
 
+export const viewport: Viewport = {
+  themeColor: "#3b42a8",
+  width: "device-width",
+  initialScale: 1,
+};
+
 export async function generateMetadata(): Promise<Metadata> {
   const partner = await getActivePartner();
   const brand = partner?.brand_name || "HỆ THỐNG TÀI KHOẢN SỐ GIÁ SỈ";
+  const description =
+    "Mua tài khoản số, phần mềm bản quyền, AI & giải trí: ChatGPT, Gemini, Netflix Premium... Giao nhanh trong 24h, bảo hành uy tín.";
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://taikhoansogiasi.vercel.app";
+
   return {
+    metadataBase: new URL(siteUrl),
     title: {
       default: `${brand} – ChatGPT, Gemini, Netflix uy tín`,
       template: `%s | ${brand}`,
     },
-    description:
-      "Mua tài khoản số, phần mềm bản quyền, AI & giải trí: ChatGPT, Gemini, Netflix Premium... Giao nhanh trong 24h, bảo hành uy tín.",
+    description,
+    openGraph: {
+      type: "website",
+      locale: "vi_VN",
+      siteName: brand,
+      title: `${brand} – ChatGPT, Gemini, Netflix uy tín`,
+      description,
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${brand} – ChatGPT, Gemini, Netflix uy tín`,
+      description,
+    },
   };
 }
 

@@ -16,7 +16,7 @@ export default async function HomePage() {
 
   return (
     <div className="mx-auto max-w-7xl space-y-12 px-4 py-6 lg:px-6">
-      <HeroSlider />
+      <HeroSlider products={allProducts} />
       <TrustBadges />
 
       <section aria-label="Danh mục nhanh">
@@ -25,9 +25,9 @@ export default async function HomePage() {
             <Link
               key={c.id}
               href={`/danh-muc/${c.slug}`}
-              className="group flex flex-col items-center gap-2.5 rounded-2xl border bg-card p-4 text-center shadow-card transition duration-300 hover:-translate-y-0.5 hover:border-brand/40 hover:shadow-card-hover"
+              className="group flex flex-col items-center gap-2.5 rounded-2xl border bg-card p-4 text-center shadow-card transition-transform duration-200 hover:-translate-y-0.5 hover:border-brand/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <span className="grid size-12 place-items-center rounded-2xl bg-brand-soft text-brand transition group-hover:bg-brand group-hover:text-brand-foreground">
+              <span className="grid size-12 place-items-center rounded-xl bg-brand-soft text-brand group-hover:bg-brand group-hover:text-brand-foreground">
                 <CategoryIcon name={c.icon} className="size-6" />
               </span>
               <span className="text-xs font-semibold sm:text-sm">{c.name}</span>

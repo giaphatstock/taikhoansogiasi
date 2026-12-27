@@ -13,7 +13,16 @@ type Props = { params: Promise<{ slug: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const p = await fetchProductBySlug((await params).slug);
-  return p ? { title: p.name, description: p.short_description } : { title: "Sản phẩm" };
+  if (!p) return { title: "Sản phẩm" };
+  return {
+    title: p.name,
+    description: p.short_description,
+    openGraph: {
+      title: p.name,
+      description: p.short_description,
+      images: p.thumbnail_url ? [{ url: p.thumbnail_url, alt: p.name }] : undefined,
+    },
+  };
 }
 
 export default async function ProductPage({ params }: Props) {
@@ -28,22 +37,45 @@ export default async function ProductPage({ params }: Props) {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 lg:px-6">
-      <nav className="mb-5 text-sm text-muted-foreground" aria-label="Breadcrumb">
-        <Link href="/" className="hover:text-brand">Trang chủ</Link>
-        {cat && <> / <Link href={`/danh-muc/${cat.slug}`} className="hover:text-brand">{cat.name}</Link></>} /{" "}
-        <span className="text-foreground">{product.name}</span>
+      <nav className="mb-6 flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground" aria-label="Breadcrumb">
+        <Link href="/" className="hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded">
+          Trang chủ
+        </Link>
+        {cat && (
+          <>
+            <span aria-hidden="true">/</span>
+            <Link href={`/danh-muc/${cat.slug}`} className="hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded">
+              {cat.name}
+            </Link>
+          </>
+        )}
+        <span aria-hidden="true">/</span>
+        <span aria-current="page" className="font-medium text-foreground">
+          {product.name}
+        </span>
       </nav>
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-12">
         <div className="lg:sticky lg:top-40 lg:self-start">
-          <ProductThumb
-            name={product.name}
-            seed={product.slug}
-            imageUrl={product.thumbnail_url}
-            priority
-            sizes="(max-width: 768px) 100vw, 50vw"
-            className="aspect-square w-full rounded-3xl text-5xl shadow-card"
-          />
+          <div className="relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-3xl border border-border/80 bg-gradient-to-b from-muted/60 via-card to-muted/40 p-8 shadow-card sm:p-12 lg:p-14">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-4 rounded-2xl bg-card/85 shadow-sm ring-1 ring-inset ring-border/60 sm:inset-6"
+            />
+            <ProductThumb
+              name={product.name}
+              seed={product.slug}
+              imageUrl={product.thumbnail_url}
+              priority
+              fit={product.thumbnail_url ? "contain" : "cover"}
+              sizes="(max-width: 768px) 80vw, 38vw"
+              className={
+                product.thumbnail_url
+                  ? "relative z-10 size-full max-h-[68%] max-w-[68%]"
+                  : "relative z-10 size-full rounded-2xl text-5xl"
+              }
+            />
+          </div>
         </div>
         <div>
           {product.badge && <span className="mb-3 inline-block rounded-full bg-brand-soft px-3 py-1 text-xs font-semibold text-brand">{product.badge}</span>}

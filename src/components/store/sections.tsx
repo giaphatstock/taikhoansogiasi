@@ -12,8 +12,8 @@ export function SectionHeading({ title, href, icon }: { title: string; href?: st
         {title}
       </h2>
       {href && (
-        <Link href={href} className="group inline-flex items-center gap-1 text-sm font-medium text-brand">
-          Xem tất cả <ArrowRight className="size-4 transition group-hover:translate-x-1" />
+        <Link href={href} className="group inline-flex items-center gap-1 text-sm font-medium text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md">
+          Xem tất cả <ArrowRight className="size-4 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden />
         </Link>
       )}
     </div>
@@ -32,12 +32,12 @@ export function ProductGrid({ products }: { products: Product[] }) {
 
 export function FlashSale({ products }: { products: Product[] }) {
   return (
-    <section className="overflow-hidden rounded-3xl bg-gradient-to-br from-[oklch(0.55_0.24_25)] to-[oklch(0.65_0.22_45)] p-4 shadow-card sm:p-6">
+    <section className="overflow-hidden rounded-3xl bg-gradient-to-br from-[oklch(0.48_0.19_28)] to-[oklch(0.55_0.18_38)] p-4 shadow-card sm:p-6">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h2 className="flex items-center gap-2 text-xl font-extrabold text-white sm:text-2xl">
-          <Zap className="size-6 fill-current" /> FLASH SALE
+          <Zap className="size-6 fill-current" aria-hidden /> FLASH SALE
         </h2>
-        <div className="flex items-center gap-3 text-sm text-white/90">
+        <div className="flex items-center gap-3 text-sm font-medium text-white">
           Kết thúc sau <Countdown />
         </div>
       </div>

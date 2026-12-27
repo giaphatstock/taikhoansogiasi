@@ -7,7 +7,7 @@ import { ProductThumb } from "./product-thumb";
 
 const badgeStyle: Record<string, string> = {
   Hot: "bg-hot text-white",
-  "Bán chạy": "bg-amber-500 text-white",
+  "Bán chạy": "bg-amber-700 text-white",
   "Giảm giá": "bg-success text-white",
   Mới: "bg-brand text-brand-foreground",
 };
@@ -20,29 +20,42 @@ export function ProductCard({ product }: { product: Product }) {
   return (
     <Link
       href={`/san-pham/${product.slug}`}
-      className="group relative flex flex-col overflow-hidden rounded-2xl border bg-card shadow-card transition duration-200 hover:-translate-y-1 hover:shadow-card-hover active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-ring"
+      className="group relative flex flex-col overflow-hidden rounded-2xl border border-border/85 bg-card shadow-card transition-transform duration-200 hover:-translate-y-0.5 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <div className="relative aspect-[4/3] overflow-hidden">
-        <ProductThumb
-          name={product.name}
-          seed={product.slug}
-          imageUrl={product.thumbnail_url}
-          className={`size-full transition duration-500 group-hover:scale-105 ${soldOut ? "grayscale" : ""}`}
-        />
+      <div className="relative flex aspect-[4/3] items-center justify-center overflow-hidden bg-gradient-to-b from-muted/55 via-card to-muted/35 p-3 sm:p-3.5">
+        {product.thumbnail_url ? (
+          <div className="relative flex size-full items-center justify-center overflow-hidden rounded-xl bg-card p-2.5 shadow-xs ring-1 ring-inset ring-border/65 sm:p-3">
+            <ProductThumb
+              name={product.name}
+              seed={product.slug}
+              imageUrl={product.thumbnail_url}
+              fit="contain"
+              className={`size-full transition-transform duration-200 ${soldOut ? "grayscale opacity-75" : ""}`}
+            />
+          </div>
+        ) : (
+          <ProductThumb
+            name={product.name}
+            seed={product.slug}
+            imageUrl={null}
+            fit="cover"
+            className={`size-full rounded-xl ${soldOut ? "grayscale" : ""}`}
+          />
+        )}
         {product.badge && (
           <span className={`absolute left-3 top-3 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold shadow-sm ${badgeStyle[product.badge] ?? "bg-foreground text-background"}`}>
-            {product.badge === "Hot" && <Flame className="size-3" />} {product.badge}
+            {product.badge === "Hot" && <Flame className="size-3" aria-hidden />} {product.badge}
           </span>
         )}
         {pct > 0 && (
-          <span className="absolute right-3 top-3 rounded-full bg-white/95 px-2 py-1 text-[11px] font-bold text-hot shadow-sm">-{pct}%</span>
+          <span className="absolute right-3 top-3 rounded-full bg-card/95 px-2 py-1 text-[11px] font-bold text-hot shadow-sm ring-1 ring-inset ring-border/70">-{pct}%</span>
         )}
         {soldOut && (
-          <span className="absolute inset-0 grid place-items-center bg-foreground/55 text-sm font-semibold text-white">Tạm hết hàng</span>
+          <span className="absolute inset-0 grid place-items-center bg-foreground/60 text-sm font-semibold text-white">Tạm hết hàng</span>
         )}
       </div>
-      <div className="flex flex-1 flex-col gap-1.5 p-4">
-        <h3 className="line-clamp-1 font-semibold leading-snug transition-colors group-hover:text-brand">{product.name}</h3>
+      <div className="flex flex-1 flex-col gap-1.5 border-t border-border/60 p-4">
+        <h3 className="line-clamp-1 font-semibold leading-snug text-foreground group-hover:text-brand">{product.name}</h3>
         <p className="line-clamp-2 min-h-[2.5rem] text-[13px] leading-5 text-muted-foreground">{product.short_description}</p>
         <div className="mt-auto flex items-end justify-between pt-2">
           <div>
