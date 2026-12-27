@@ -29,14 +29,17 @@ export async function GET() {
     brand,
   });
 
-  return NextResponse.json({
-    show: true,
-    site_slug: siteSlug,
-    brand,
-    title,
-    body,
-    bonus: config.first_order_bonus,
-    percent: config.repeat_order_percent,
-    updated_at: config.notice_updated_at ?? "default-v1",
-  });
+  return NextResponse.json(
+    {
+      show: true,
+      site_slug: siteSlug,
+      brand,
+      title,
+      body,
+      bonus: config.first_order_bonus,
+      percent: config.repeat_order_percent,
+      updated_at: config.notice_updated_at ?? "default-v1",
+    },
+    { headers: { "Cache-Control": "no-store" } },
+  );
 }

@@ -18,6 +18,31 @@ interface NoticePayload {
 }
 
 const SKIP_PREFIXES = ["/admin", "/doi-tac", "/dang-nhap", "/dang-ky", "/bao-gia"];
+const COOLDOWN_MS = 5 * 60 * 1000; // 5 phút
+
+function noticeStorageKey(data: NoticePayload): string {
+  return `tksgs.notice.ts.${data.site_slug ?? "main"}.${data.updated_at ?? "v1"}`;
+}
+
+function isWithinCooldown(data: NoticePayload): boolean {
+  try {
+    const raw = window.localStorage.getItem(noticeStorageKey(data));
+    if (!raw) return false;
+    const lastTs = Number(raw);
+    if (!Number.isFinite(lastTs)) return false;
+    return Date.now() - lastTs < COOLDOWN_MS;
+  } catch {
+    return false;
+  }
+}
+
+function markDismissedNow(data: NoticePayload): void {
+  try {
+    window.localStorage.setItem(noticeStorageKey(data), String(Date.now()));
+  } catch {
+    /* storage unavailable */
+  }
+}
 
 export function WelcomeNotice() {
   const pathname = usePathname();
@@ -29,16 +54,11 @@ export function WelcomeNotice() {
   useEffect(() => {
     if (shouldSkip) return;
     let active = true;
-    fetch("/api/affiliate/notice")
+    fetch("/api/affiliate/notice", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((data: NoticePayload | null) => {
         if (!active || !data?.show) return;
-        const storageKey = `tksgs.notice.${data.site_slug ?? "main"}.${data.updated_at ?? "v1"}`;
-        try {
-          if (window.sessionStorage.getItem(storageKey)) return;
-        } catch {
-          /* storage unavailable */
-        }
+        if (isWithinCooldown(data)) return;
         setNotice(data);
         setOpen(true);
       })
@@ -47,17 +67,10 @@ export function WelcomeNotice() {
     return () => {
       active = false;
     };
-  }, [shouldSkip]);
+  }, [shouldSkip, pathname]);
 
   function dismiss() {
-    if (notice) {
-      const storageKey = `tksgs.notice.${notice.site_slug ?? "main"}.${notice.updated_at ?? "v1"}`;
-      try {
-        window.sessionStorage.setItem(storageKey, "1");
-      } catch {
-        /* ignore */
-      }
-    }
+    if (notice) markDismissedNow(notice);
     setOpen(false);
   }
 
@@ -65,14 +78,7 @@ export function WelcomeNotice() {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        if (notice) {
-          const storageKey = `tksgs.notice.${notice.site_slug ?? "main"}.${notice.updated_at ?? "v1"}`;
-          try {
-            window.sessionStorage.setItem(storageKey, "1");
-          } catch {
-            /* ignore */
-          }
-        }
+        if (notice) markDismissedNow(notice);
         setOpen(false);
       }
     };
