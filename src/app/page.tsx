@@ -16,9 +16,8 @@ export default async function HomePage() {
 
   return (
     <div className="relative overflow-x-clip">
-      {/* Layered light-to-dark hero backdrop with faded dot-grid flanks and soft blue-indigo glow */}
-      <div aria-hidden="true" className="storefront-hero-backdrop pointer-events-none absolute inset-x-0 top-0 h-[560px]" />
-      <div aria-hidden="true" className="storefront-hero-dots pointer-events-none absolute inset-x-0 top-0 h-[520px]" />
+      {/* Extra subtle indigo glow framing the top hero zone */}
+      <div aria-hidden="true" className="storefront-hero-backdrop pointer-events-none absolute inset-x-0 top-0 h-[540px]" />
 
       <div className="relative mx-auto max-w-7xl space-y-12 px-4 py-6 lg:px-6">
         <HeroSlider products={allProducts} />

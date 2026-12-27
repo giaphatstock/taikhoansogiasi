@@ -55,7 +55,9 @@ export async function generateMetadata(): Promise<Metadata> {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="vi" className={`${beVietnam.variable} h-full antialiased`}>
-      <body className="flex min-h-full flex-col">
+      <body className="relative flex min-h-full flex-col">
+        <div aria-hidden="true" className="storefront-page-glow pointer-events-none fixed inset-0 -z-10" />
+        <div aria-hidden="true" className="storefront-page-dots pointer-events-none fixed inset-0 -z-10" />
         <Suspense fallback={null}>
           <TopLoader />
         </Suspense>
