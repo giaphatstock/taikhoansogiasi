@@ -112,7 +112,13 @@ export async function PATCH(req: Request) {
   if ("error" in auth) return NextResponse.json({ error: auth.error }, { status: auth.status });
 
   const body = (await req.json()) as {
-    bulkVariants?: { id: string; sale_price: number; original_price?: number; stock_status?: string }[];
+    bulkVariants?: {
+      id: string;
+      sale_price: number;
+      original_price?: number;
+      stock_status?: string;
+      warranty_policy?: string;
+    }[];
     product?: ProductBody;
   };
   const admin = createAdminClient();
@@ -122,6 +128,7 @@ export async function PATCH(req: Request) {
       const update: Record<string, unknown> = { sale_price: Math.max(0, Number(v.sale_price) || 0) };
       if (v.original_price !== undefined) update.original_price = Math.max(0, Number(v.original_price) || 0);
       if (v.stock_status) update.stock_status = v.stock_status;
+      if (v.warranty_policy !== undefined) update.warranty_policy = v.warranty_policy;
       await admin.from("product_variants").update(update).eq("id", v.id);
     }
     await writeAuditLog({

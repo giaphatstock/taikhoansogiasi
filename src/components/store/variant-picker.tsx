@@ -2,10 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Check, ShieldCheck, ShoppingCart, Zap } from "lucide-react";
+import { Check, ShieldAlert, ShieldCheck, ShoppingCart, Zap } from "lucide-react";
 import type { Product, StockStatus } from "@/types/catalog";
 import { useCart } from "@/components/cart/cart-provider";
 import { discountPercent, formatVND } from "@/lib/format";
+import { parseWarranty } from "@/lib/warranty";
 
 const stockBadge: Record<StockStatus, { text: string; cls: string }> = {
   in_stock: {
@@ -33,6 +34,7 @@ export function VariantPicker({ product }: { product: Product }) {
   const pct = discountPercent(v.original_price, v.sale_price);
   const saved = v.original_price - v.sale_price;
   const soldOut = v.stock_status === "out_of_stock";
+  const activeWarranty = parseWarranty(v.warranty_policy);
 
   const line = {
     variantId: v.id,
@@ -73,6 +75,7 @@ export function VariantPicker({ product }: { product: Product }) {
             const disabled = x.stock_status === "out_of_stock";
             const p = discountPercent(x.original_price, x.sale_price);
             const badge = stockBadge[x.stock_status];
+            const w = parseWarranty(x.warranty_policy);
 
             return (
               <button
@@ -115,6 +118,23 @@ export function VariantPicker({ product }: { product: Product }) {
                     </span>
                   )}
                 </div>
+
+                <p
+                  className={`mt-1.5 inline-flex items-center gap-1 text-[11px] font-medium ${
+                    w.hasWarranty
+                      ? disabled
+                        ? "text-muted-foreground"
+                        : "text-success"
+                      : "text-muted-foreground"
+                  }`}
+                >
+                  {w.hasWarranty ? (
+                    <ShieldCheck className="size-3.5 shrink-0" aria-hidden />
+                  ) : (
+                    <ShieldAlert className="size-3.5 shrink-0" aria-hidden />
+                  )}
+                  <span className="truncate">{w.duration}</span>
+                </p>
               </button>
             );
           })}
@@ -170,13 +190,30 @@ export function VariantPicker({ product }: { product: Product }) {
         </button>
       </div>
 
-      <div className="flex items-start gap-3 rounded-xl border bg-card p-4 text-sm">
-        <ShieldCheck className="mt-0.5 size-5 shrink-0 text-success" aria-hidden />
-        <div>
-          <p className="font-semibold text-foreground">Chính sách bảo hành</p>
-          <p className="mt-0.5 text-muted-foreground">{v.warranty_policy}</p>
+      {activeWarranty.hasWarranty ? (
+        <div className="flex items-start gap-3 rounded-xl border border-success/25 bg-card p-4 text-sm">
+          <ShieldCheck className="mt-0.5 size-5 shrink-0 text-success" aria-hidden />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="font-semibold text-foreground">Chính sách bảo hành</p>
+              <span className="rounded-full bg-success/10 px-2.5 py-0.5 text-xs font-semibold text-success">
+                {activeWarranty.duration}
+              </span>
+            </div>
+            <p className="mt-1 whitespace-pre-line text-muted-foreground">{activeWarranty.policy}</p>
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="flex items-start gap-3 rounded-xl border bg-muted/40 p-4 text-sm">
+          <ShieldAlert className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />
+          <div>
+            <p className="font-semibold text-foreground">Gói không áp dụng bảo hành</p>
+            {activeWarranty.policy && (
+              <p className="mt-0.5 whitespace-pre-line text-muted-foreground">{activeWarranty.policy}</p>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

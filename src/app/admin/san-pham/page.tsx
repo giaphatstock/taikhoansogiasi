@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Loader2, Pencil, Plus, Save, Trash2, Upload, X } from "lucide-react";
+import { Loader2, Pencil, Plus, Save, ShieldCheck, Trash2, Upload, X } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
+import { parseWarranty, serializeWarranty } from "@/lib/warranty";
 import type { Category, Product, StockStatus } from "@/types/catalog";
 
 interface BulkEditRow {
@@ -16,6 +17,8 @@ interface VariantForm {
   name: string;
   original_price: number;
   sale_price: number;
+  has_warranty: boolean;
+  warranty_duration: string;
   warranty_policy: string;
   stock_status: StockStatus;
 }
@@ -44,7 +47,17 @@ const emptyForm = (catId = ""): ProductForm => ({
   badge: "",
   is_featured: false,
   is_active: true,
-  variants: [{ name: "1 Tháng", original_price: 200000, sale_price: 99000, warranty_policy: "Bảo hành trọn thời gian sử dụng.", stock_status: "in_stock" }],
+  variants: [
+    {
+      name: "1 Tháng",
+      original_price: 200000,
+      sale_price: 99000,
+      has_warranty: true,
+      warranty_duration: "Bảo hành 1 tháng",
+      warranty_policy: "Bảo hành 1 đổi 1 trong suốt thời gian sử dụng nếu lỗi từ hệ thống.",
+      stock_status: "in_stock",
+    },
+  ],
 });
 
 export default function AdminProductsPage() {
@@ -121,10 +134,25 @@ export default function AdminProductsPage() {
     if (!modal) return;
     setSavingModal(true);
     const isEdit = Boolean(modal.id);
+    const payload = {
+      ...modal,
+      variants: modal.variants.map((v) => ({
+        id: v.id,
+        name: v.name,
+        original_price: v.original_price,
+        sale_price: v.sale_price,
+        stock_status: v.stock_status,
+        warranty_policy: serializeWarranty({
+          hasWarranty: v.has_warranty,
+          duration: v.warranty_duration,
+          policy: v.warranty_policy,
+        }),
+      })),
+    };
     const res = await fetch("/api/admin/products", {
       method: isEdit ? "PATCH" : "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(isEdit ? { product: modal } : modal),
+      body: JSON.stringify(isEdit ? { product: payload } : payload),
     });
     setSavingModal(false);
     if (res.ok) {
@@ -190,6 +218,7 @@ export default function AdminProductsPage() {
               <tr className="border-b bg-muted/40 text-xs uppercase text-muted-foreground">
                 <th className="px-4 py-3">Sản phẩm</th>
                 <th className="px-4 py-3">Gói biến thể</th>
+                <th className="px-4 py-3">Bảo hành</th>
                 <th className="px-4 py-3">Giá gốc (VND)</th>
                 <th className="px-4 py-3">Giá bán (VND)</th>
                 <th className="px-4 py-3">Trạng thái</th>
@@ -215,6 +244,20 @@ export default function AdminProductsPage() {
                         </td>
                       ) : null}
                       <td className="px-4 py-2.5 font-medium">{v.name}</td>
+                      <td className="px-4 py-2.5">
+                        {(() => {
+                          const w = parseWarranty(v.warranty_policy);
+                          return (
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                                w.hasWarranty ? "bg-success/10 text-success" : "bg-muted text-muted-foreground"
+                              }`}
+                            >
+                              {w.hasWarranty && <ShieldCheck className="size-3" />} {w.duration}
+                            </span>
+                          );
+                        })()}
+                      </td>
                       <td className="px-4 py-2.5">
                         <input
                           type="number"
@@ -261,14 +304,19 @@ export default function AdminProductsPage() {
                                   badge: p.badge ?? "",
                                   is_featured: p.is_featured,
                                   is_active: p.is_active,
-                                  variants: p.variants.map((x) => ({
-                                    id: x.id,
-                                    name: x.name,
-                                    original_price: x.original_price,
-                                    sale_price: x.sale_price,
-                                    warranty_policy: x.warranty_policy,
-                                    stock_status: x.stock_status,
-                                  })),
+                                  variants: p.variants.map((x) => {
+                                    const w = parseWarranty(x.warranty_policy);
+                                    return {
+                                      id: x.id,
+                                      name: x.name,
+                                      original_price: x.original_price,
+                                      sale_price: x.sale_price,
+                                      has_warranty: w.hasWarranty,
+                                      warranty_duration: w.hasWarranty ? w.duration : "",
+                                      warranty_policy: w.policy,
+                                      stock_status: x.stock_status,
+                                    };
+                                  }),
                                 })
                               }
                               className="rounded-lg p-2 hover:bg-muted"
@@ -423,7 +471,15 @@ export default function AdminProductsPage() {
                       ...modal,
                       variants: [
                         ...modal.variants,
-                        { name: "3 Tháng", original_price: 500000, sale_price: 250000, warranty_policy: "Bảo hành trọn gói.", stock_status: "in_stock" },
+                        {
+                          name: "3 Tháng",
+                          original_price: 500000,
+                          sale_price: 250000,
+                          has_warranty: true,
+                          warranty_duration: "Bảo hành 3 tháng",
+                          warranty_policy: "Bảo hành 1 đổi 1 trong suốt 3 tháng sử dụng nếu lỗi từ hệ thống.",
+                          stock_status: "in_stock",
+                        },
                       ],
                     })
                   }
@@ -433,47 +489,93 @@ export default function AdminProductsPage() {
                 </button>
               </div>
               {modal.variants.map((v, idx) => (
-                <div key={idx} className="grid grid-cols-12 gap-2 rounded-xl border bg-muted/30 p-2.5">
-                  <input
-                    required
-                    placeholder="Tên gói"
-                    value={v.name}
-                    onChange={(e) => {
-                      const next = [...modal.variants];
-                      next[idx] = { ...v, name: e.target.value };
-                      setModal({ ...modal, variants: next });
-                    }}
-                    className="col-span-4 h-9 rounded-lg border bg-card px-2 text-xs"
-                  />
-                  <input
-                    type="number"
-                    placeholder="Giá gốc"
-                    value={v.original_price}
-                    onChange={(e) => {
-                      const next = [...modal.variants];
-                      next[idx] = { ...v, original_price: Number(e.target.value) };
-                      setModal({ ...modal, variants: next });
-                    }}
-                    className="col-span-3 h-9 rounded-lg border bg-card px-2 text-right text-xs"
-                  />
-                  <input
-                    type="number"
-                    placeholder="Giá bán"
-                    value={v.sale_price}
-                    onChange={(e) => {
-                      const next = [...modal.variants];
-                      next[idx] = { ...v, sale_price: Number(e.target.value) };
-                      setModal({ ...modal, variants: next });
-                    }}
-                    className="col-span-3 h-9 rounded-lg border bg-card px-2 text-right text-xs font-bold text-brand"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setModal({ ...modal, variants: modal.variants.filter((_, i) => i !== idx) })}
-                    className="col-span-2 grid place-items-center rounded-lg text-hot hover:bg-hot/10"
-                  >
-                    <Trash2 className="size-4" />
-                  </button>
+                <div key={idx} className="space-y-2 rounded-xl border bg-muted/30 p-3">
+                  <div className="grid grid-cols-12 gap-2">
+                    <input
+                      required
+                      placeholder="Tên gói"
+                      value={v.name}
+                      onChange={(e) => {
+                        const next = [...modal.variants];
+                        next[idx] = { ...v, name: e.target.value };
+                        setModal({ ...modal, variants: next });
+                      }}
+                      className="col-span-4 h-9 rounded-lg border bg-card px-2 text-xs"
+                    />
+                    <input
+                      type="number"
+                      placeholder="Giá gốc"
+                      value={v.original_price}
+                      onChange={(e) => {
+                        const next = [...modal.variants];
+                        next[idx] = { ...v, original_price: Number(e.target.value) };
+                        setModal({ ...modal, variants: next });
+                      }}
+                      className="col-span-3 h-9 rounded-lg border bg-card px-2 text-right text-xs"
+                    />
+                    <input
+                      type="number"
+                      placeholder="Giá bán"
+                      value={v.sale_price}
+                      onChange={(e) => {
+                        const next = [...modal.variants];
+                        next[idx] = { ...v, sale_price: Number(e.target.value) };
+                        setModal({ ...modal, variants: next });
+                      }}
+                      className="col-span-3 h-9 rounded-lg border bg-card px-2 text-right text-xs font-bold text-brand"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setModal({ ...modal, variants: modal.variants.filter((_, i) => i !== idx) })}
+                      className="col-span-2 grid place-items-center rounded-lg text-hot hover:bg-hot/10"
+                      aria-label="Xóa gói"
+                    >
+                      <Trash2 className="size-4" />
+                    </button>
+                  </div>
+
+                  <div className="grid gap-2 border-t border-border/60 pt-2 sm:grid-cols-12">
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold sm:col-span-4">
+                      <input
+                        type="checkbox"
+                        checked={v.has_warranty}
+                        onChange={(e) => {
+                          const next = [...modal.variants];
+                          next[idx] = { ...v, has_warranty: e.target.checked };
+                          setModal({ ...modal, variants: next });
+                        }}
+                        className="size-4 rounded accent-brand"
+                      />
+                      Có bảo hành
+                    </label>
+                    {v.has_warranty && (
+                      <input
+                        placeholder="Thời hạn BH (VD: Bảo hành 1 tháng, 30 ngày...)"
+                        value={v.warranty_duration}
+                        onChange={(e) => {
+                          const next = [...modal.variants];
+                          next[idx] = { ...v, warranty_duration: e.target.value };
+                          setModal({ ...modal, variants: next });
+                        }}
+                        className="h-8 rounded-lg border bg-card px-2.5 text-xs sm:col-span-8"
+                      />
+                    )}
+                    <textarea
+                      rows={2}
+                      placeholder={
+                        v.has_warranty
+                          ? "Ghi rõ chính sách bảo hành (VD: 1 đổi 1 trong 30 ngày nếu lỗi đăng nhập, không áp dụng khi tự đổi mật khẩu...)"
+                          : "Ghi chú thêm cho gói không bảo hành (tùy chọn, VD: Bao đăng nhập lần đầu)"
+                      }
+                      value={v.warranty_policy}
+                      onChange={(e) => {
+                        const next = [...modal.variants];
+                        next[idx] = { ...v, warranty_policy: e.target.value };
+                        setModal({ ...modal, variants: next });
+                      }}
+                      className="w-full rounded-lg border bg-card p-2 text-xs sm:col-span-12"
+                    />
+                  </div>
                 </div>
               ))}
             </div>

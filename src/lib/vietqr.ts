@@ -37,7 +37,7 @@ export function buildVietQRUrl(config: VietQRConfig, amount: number, addInfo: st
   return `https://img.vietqr.io/image/${bank}-${acc}-compact2.png?${params.toString()}`;
 }
 
-export function generateCode(prefix: "TK" | "BG"): string {
+export function generateCode(prefix: "TK" | "BG" | "BGQC"): string {
   const now = new Date();
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, "0");

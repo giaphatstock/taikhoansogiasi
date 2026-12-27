@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { PDFDocument, rgb } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
-import type { Quotation } from "@/types/quotation";
+import { getQuotationType, type Quotation } from "@/types/quotation";
 import type { CompanyConfig, VietQRConfig } from "@/lib/vietqr";
 import { formatVND } from "@/lib/format";
 
@@ -61,6 +61,8 @@ export async function generateQuotationPdf(
   let page = doc.addPage([pageWidth, pageHeight]);
   let y = pageHeight - 40;
 
+  const isCatalog = getQuotationType(q) === "catalog";
+
   // Header band
   page.drawRectangle({ x: 0, y: pageHeight - 108, width: pageWidth, height: 108, color: brand });
   page.drawText(company.name.toUpperCase(), {
@@ -70,7 +72,7 @@ export async function generateQuotationPdf(
     font: fontBold,
     color: rgb(1, 1, 1),
   });
-  page.drawText("BẢNG BÁO GIÁ / HÓA ĐƠN DỊCH VỤ SỐ", {
+  page.drawText(isCatalog ? "BẢNG GIÁ DỊCH VỤ SỐ NIÊM YẾT" : "BẢNG BÁO GIÁ / HÓA ĐƠN DỊCH VỤ SỐ", {
     x: margin,
     y: pageHeight - 68,
     size: 11,
@@ -147,10 +149,14 @@ export async function generateQuotationPdf(
   y -= 76;
 
   // Table header
-  const colX = [margin, margin + 32, margin + 275, margin + 330, margin + 415];
+  const colX = isCatalog
+    ? [margin, margin + 36, margin + 400]
+    : [margin, margin + 32, margin + 275, margin + 330, margin + 415];
   const drawTableHeader = () => {
     page.drawRectangle({ x: margin, y: y - 22, width: contentWidth, height: 24, color: brand });
-    const headers = ["STT", "Sản phẩm / Gói dịch vụ", "SL", "Đơn giá", "Thành tiền"];
+    const headers = isCatalog
+      ? ["STT", "Sản phẩm / Gói dịch vụ", "Giá bán"]
+      : ["STT", "Sản phẩm / Gói dịch vụ", "SL", "Đơn giá", "Thành tiền"];
     headers.forEach((h, idx) => {
       page.drawText(h, { x: colX[idx] + 6, y: y - 14, size: 9, font: fontBold, color: rgb(1, 1, 1) });
     });
@@ -165,7 +171,7 @@ export async function generateQuotationPdf(
     const lineTotal = Number(item.unit_price) * Number(item.quantity);
     subtotal += lineTotal;
     const label = item.variant ? `${item.name} (${item.variant})` : item.name;
-    const wrapped = wrapText(label, 38);
+    const wrapped = wrapText(label, isCatalog ? 56 : 38);
     const rowH = Math.max(24, wrapped.length * 13 + 10);
 
     if (y - rowH < 150) {
@@ -188,31 +194,37 @@ export async function generateQuotationPdf(
     wrapped.forEach((line, lIdx) => {
       page.drawText(line, { x: colX[1] + 6, y: y - 15 - lIdx * 13, size: 9, font: fontRegular, color: dark });
     });
-    page.drawText(String(item.quantity), { x: colX[2] + 8, y: y - 15, size: 9, font: fontRegular, color: dark });
-    page.drawText(formatVND(Number(item.unit_price)), { x: colX[3] + 6, y: y - 15, size: 9, font: fontRegular, color: dark });
-    page.drawText(formatVND(lineTotal), { x: colX[4] + 6, y: y - 15, size: 9, font: fontBold, color: dark });
+    if (isCatalog) {
+      page.drawText(formatVND(Number(item.unit_price)), { x: colX[2] + 6, y: y - 15, size: 9.5, font: fontBold, color: brand });
+    } else {
+      page.drawText(String(item.quantity), { x: colX[2] + 8, y: y - 15, size: 9, font: fontRegular, color: dark });
+      page.drawText(formatVND(Number(item.unit_price)), { x: colX[3] + 6, y: y - 15, size: 9, font: fontRegular, color: dark });
+      page.drawText(formatVND(lineTotal), { x: colX[4] + 6, y: y - 15, size: 9, font: fontBold, color: dark });
+    }
 
     y -= rowH;
   });
 
-  // Totals block
+  // Totals block (only for customer quotations, omitted for catalog/advertising price lists)
   y -= 14;
-  const discount = Number(q.discount_amount) || 0;
-  const grandTotal = Math.max(0, subtotal - discount);
+  if (!isCatalog) {
+    const discount = Number(q.discount_amount) || 0;
+    const grandTotal = Math.max(0, subtotal - discount);
 
-  const drawSummaryRow = (label: string, val: string, bold = false, highlight = false) => {
-    const f = bold ? fontBold : fontRegular;
-    const sz = bold ? 11 : 9.5;
-    const col = highlight ? brand : dark;
-    page.drawText(label, { x: margin + 290, y, size: sz, font: f, color: muted });
-    const w = f.widthOfTextAtSize(val, sz);
-    page.drawText(val, { x: pageWidth - margin - w, y, size: sz, font: f, color: col });
-    y -= bold ? 22 : 16;
-  };
+    const drawSummaryRow = (label: string, val: string, bold = false, highlight = false) => {
+      const f = bold ? fontBold : fontRegular;
+      const sz = bold ? 11 : 9.5;
+      const col = highlight ? brand : dark;
+      page.drawText(label, { x: margin + 290, y, size: sz, font: f, color: muted });
+      const w = f.widthOfTextAtSize(val, sz);
+      page.drawText(val, { x: pageWidth - margin - w, y, size: sz, font: f, color: col });
+      y -= bold ? 22 : 16;
+    };
 
-  drawSummaryRow("Tạm tính:", formatVND(subtotal));
-  if (discount > 0) drawSummaryRow("Chiết khấu:", `- ${formatVND(discount)}`);
-  drawSummaryRow("TỔNG THANH TOÁN:", formatVND(grandTotal), true, true);
+    drawSummaryRow("Tạm tính:", formatVND(subtotal));
+    if (discount > 0) drawSummaryRow("Chiết khấu:", `- ${formatVND(discount)}`);
+    drawSummaryRow("TỔNG THANH TOÁN:", formatVND(grandTotal), true, true);
+  }
 
   if (q.note) {
     y -= 6;
