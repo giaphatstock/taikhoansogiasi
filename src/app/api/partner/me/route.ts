@@ -1,39 +1,14 @@
 import { NextResponse } from "next/server";
 import { revalidatePath, revalidateTag } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { writeAuditLog } from "@/lib/auth/rbac";
-
-async function resolveMyPartner() {
-  const activeSlug = (process.env.NEXT_PUBLIC_PARTNER_SLUG ?? "").trim().toLowerCase();
-  if (!activeSlug) {
-    return { error: "Kênh Đối tác chỉ hoạt động trên trang web riêng của Đối tác.", status: 403 as const };
-  }
-
-  const sb = await createClient();
-  const { data: userData } = await sb.auth.getUser();
-  if (!userData.user) return { error: "Vui lòng đăng nhập.", status: 401 as const };
-
-  const admin = createAdminClient();
-  const { data: owned } = await admin
-    .from("partners")
-    .select("*")
-    .eq("slug", activeSlug)
-    .eq("user_id", userData.user.id)
-    .maybeSingle();
-  if (owned) return { user: userData.user, partner: owned };
-
-  return {
-    error: "Tài khoản này không phải chủ cửa hàng của trang đối tác này.",
-    status: 403 as const,
-  };
-}
+import { resolveActivePartnerOwner } from "@/lib/db/partner-owners";
 
 export async function GET() {
   if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
     return NextResponse.json({ error: "Server chưa cấu hình SUPABASE_SERVICE_ROLE_KEY." }, { status: 503 });
   }
-  const resolved = await resolveMyPartner();
+  const resolved = await resolveActivePartnerOwner();
   if ("error" in resolved) return NextResponse.json({ error: resolved.error }, { status: resolved.status });
 
   const admin = createAdminClient();
@@ -98,7 +73,7 @@ export async function PATCH(req: Request) {
   if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
     return NextResponse.json({ error: "Server chưa cấu hình." }, { status: 503 });
   }
-  const resolved = await resolveMyPartner();
+  const resolved = await resolveActivePartnerOwner();
   if ("error" in resolved) return NextResponse.json({ error: resolved.error }, { status: resolved.status });
 
   const body = (await req.json()) as {

@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { writeAuditLog } from "@/lib/auth/rbac";
+import { resolveActivePartnerOwner } from "@/lib/db/partner-owners";
 import {
   COUPON_CODE_RE,
   generateCouponCode,
@@ -11,31 +10,8 @@ import {
 } from "@/lib/coupons";
 import { loadAllCoupons, saveAllCoupons } from "@/lib/db/coupons";
 
-async function resolveMyPartner() {
-  const activeSlug = (process.env.NEXT_PUBLIC_PARTNER_SLUG ?? "").trim().toLowerCase();
-  if (!activeSlug) {
-    return { error: "Tính năng này chỉ hoạt động trên trang web riêng của Đối tác.", status: 403 as const };
-  }
-  const sb = await createClient();
-  const { data: userData } = await sb.auth.getUser();
-  if (!userData.user) return { error: "Vui lòng đăng nhập.", status: 401 as const };
-
-  const admin = createAdminClient();
-  const { data: owned } = await admin
-    .from("partners")
-    .select("id, slug, brand_name")
-    .eq("slug", activeSlug)
-    .eq("user_id", userData.user.id)
-    .maybeSingle();
-
-  if (!owned) {
-    return { error: "Tài khoản này không phải chủ cửa hàng của trang đối tác này.", status: 403 as const };
-  }
-  return { user: userData.user, partner: owned };
-}
-
 export async function GET() {
-  const resolved = await resolveMyPartner();
+  const resolved = await resolveActivePartnerOwner();
   if ("error" in resolved) return NextResponse.json({ error: resolved.error }, { status: resolved.status });
 
   const all = await loadAllCoupons();
@@ -47,7 +23,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  const resolved = await resolveMyPartner();
+  const resolved = await resolveActivePartnerOwner();
   if ("error" in resolved) return NextResponse.json({ error: resolved.error }, { status: resolved.status });
 
   const body = (await req.json()) as {
@@ -109,7 +85,7 @@ export async function POST(req: Request) {
 }
 
 export async function PATCH(req: Request) {
-  const resolved = await resolveMyPartner();
+  const resolved = await resolveActivePartnerOwner();
   if ("error" in resolved) return NextResponse.json({ error: resolved.error }, { status: resolved.status });
 
   const body = (await req.json()) as { id?: string; is_active?: boolean };
@@ -125,7 +101,7 @@ export async function PATCH(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  const resolved = await resolveMyPartner();
+  const resolved = await resolveActivePartnerOwner();
   if ("error" in resolved) return NextResponse.json({ error: resolved.error }, { status: resolved.status });
 
   const id = new URL(req.url).searchParams.get("id");

@@ -9,6 +9,7 @@ interface PartnerRow {
   slug: string;
   brand_name: string;
   owner_email: string;
+  owners?: { id: string; email: string }[];
   markup_percent: number;
   is_active: boolean;
   stats: { earned: number; pending: number; approved: number; available: number; orderCount: number };
@@ -90,16 +91,28 @@ export default function AdminPartnersPage() {
     }
   }
 
-  async function assignEmail(partnerId: string) {
-    const email = prompt("Nhập email tài khoản đối tác (để trống nếu muốn gỡ):");
-    if (email === null) return;
+  async function addOwnerEmail(partnerId: string) {
+    const email = prompt("Nhập email tài khoản muốn thêm quyền quản lý cửa hàng đối tác này (không giới hạn số người):");
+    if (!email || !email.trim()) return;
     const res = await fetch("/api/admin/partners", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ partnerId, owner_email: email }),
+      body: JSON.stringify({ partnerId, owner_email: email.trim() }),
     });
     const d = (await res.json()) as { error?: string };
-    setMsg(res.ok ? "Đã cập nhật email quản lý đối tác." : d.error ?? "Lỗi cập nhật.");
+    setMsg(res.ok ? `Đã thêm tài khoản ${email.trim()} vào danh sách quản lý.` : d.error ?? "Lỗi cập nhật.");
+    await load();
+  }
+
+  async function removeOwner(partnerId: string, userId: string, email: string) {
+    if (!confirm(`Gỡ quyền quản lý của "${email}" khỏi đối tác này?`)) return;
+    const res = await fetch("/api/admin/partners", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ partnerId, remove_owner_id: userId }),
+    });
+    const d = (await res.json()) as { error?: string };
+    setMsg(res.ok ? `Đã gỡ quyền của ${email}.` : d.error ?? "Lỗi gỡ quyền.");
     await load();
   }
 
@@ -215,13 +228,40 @@ export default function AdminPartnersPage() {
                     <p className="font-bold">{pt.brand_name}</p>
                     <p className="font-mono text-xs text-brand">{pt.slug}</p>
                   </td>
-                  <td className="py-3 pr-3 text-xs text-muted-foreground">{pt.owner_email || "Chưa gán"}</td>
+                  <td className="py-3 pr-3 text-xs text-muted-foreground">
+                    {pt.owners && pt.owners.length > 0 ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {pt.owners.map((o) => (
+                          <span
+                            key={o.id}
+                            className="inline-flex items-center gap-1 rounded-full border bg-muted/50 px-2.5 py-0.5 text-[11px] font-medium text-foreground"
+                          >
+                            {o.email}
+                            <button
+                              type="button"
+                              aria-label={`Gỡ ${o.email}`}
+                              onClick={() => void removeOwner(pt.id, o.id, o.email)}
+                              className="rounded-full p-0.5 text-muted-foreground hover:bg-hot/10 hover:text-hot"
+                            >
+                              <X className="size-3" />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      "Chưa gán"
+                    )}
+                  </td>
                   <td className="py-3 pr-3 text-right font-bold text-brand">+{pt.markup_percent}%</td>
                   <td className="py-3 pr-3 text-right tabular-nums">{formatVND(pt.stats.earned)}</td>
                   <td className="py-3 pr-3 text-right font-bold text-emerald-600 tabular-nums">{formatVND(pt.stats.available)}</td>
                   <td className="py-3 text-right">
-                    <button onClick={() => void assignEmail(pt.id)} className="rounded-lg border px-2.5 py-1 text-xs font-semibold hover:bg-muted">
-                      Gán email
+                    <button
+                      type="button"
+                      onClick={() => void addOwnerEmail(pt.id)}
+                      className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold hover:bg-muted"
+                    >
+                      <Plus className="size-3.5" /> Thêm email
                     </button>
                   </td>
                 </tr>
