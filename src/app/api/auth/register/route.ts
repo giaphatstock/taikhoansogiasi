@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { extractClientIp } from "@/lib/db/affiliate";
+import { recordUserSignals, type RawClientFingerprint } from "@/lib/anti-fraud";
 
 function currentSiteSlug(): string {
   return (process.env.NEXT_PUBLIC_PARTNER_SLUG ?? "").trim().toLowerCase() || "main";
@@ -10,9 +12,9 @@ function currentSiteSlug(): string {
  * Prevents Supabase Free tier email rate limits and enforces site account isolation.
  */
 export async function POST(req: Request) {
-  let body: { email?: string; password?: string; fullName?: string };
+  let body: { email?: string; password?: string; fullName?: string; fp?: RawClientFingerprint };
   try {
-    body = (await req.json()) as { email?: string; password?: string; fullName?: string };
+    body = (await req.json()) as typeof body;
   } catch {
     return NextResponse.json({ error: "Dữ liệu không hợp lệ." }, { status: 400 });
   }
@@ -51,9 +53,18 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: error.message }, { status: 400 });
   }
 
-  // Ensure profiles.site_slug is set even before migration trigger is updated
+  // Ensure profiles.site_slug is set & capture anti-fraud fingerprint right at registration
   if (data.user?.id) {
-    await admin.from("profiles").update({ site_slug: siteSlug }).eq("id", data.user.id);
+    await Promise.all([
+      admin.from("profiles").update({ site_slug: siteSlug }).eq("id", data.user.id),
+      recordUserSignals({
+        userId: data.user.id,
+        email,
+        ip: extractClientIp(req),
+        deviceId: body.fp?.device_id,
+        fpHash: body.fp?.fp_hash,
+      }).catch(() => {}),
+    ]);
   }
 
   return NextResponse.json({ ok: true }, { status: 201 });

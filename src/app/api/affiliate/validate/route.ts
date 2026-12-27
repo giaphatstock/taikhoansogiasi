@@ -3,13 +3,14 @@ import { createClient } from "@/lib/supabase/server";
 import { getActiveSiteSlug } from "@/lib/coupons";
 import { normalizeReferralCode, REFERRAL_CODE_RE } from "@/lib/affiliate";
 import { extractClientIp, findAffiliateByCode, getAffiliateConfig, isSelfReferralFraud } from "@/lib/db/affiliate";
+import { evaluateFraudRisk, loadUserSignalsMap, type RawClientFingerprint } from "@/lib/anti-fraud";
 
 export async function POST(req: Request) {
   if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
     return NextResponse.json({ valid: false, error: "Hệ thống chưa sẵn sàng." }, { status: 503 });
   }
 
-  let body: { code?: string; email?: string; phone?: string; device_id?: string };
+  let body: { code?: string; email?: string; phone?: string; device_id?: string; fp?: RawClientFingerprint };
   try {
     body = (await req.json()) as typeof body;
   } catch {
@@ -22,12 +23,14 @@ export async function POST(req: Request) {
   }
 
   const siteSlug = getActiveSiteSlug();
-  const config = await getAffiliateConfig(siteSlug);
+  const [config, referrer, signalsMap] = await Promise.all([
+    getAffiliateConfig(siteSlug),
+    findAffiliateByCode(siteSlug, code),
+    loadUserSignalsMap(),
+  ]);
   if (!config.enabled) {
     return NextResponse.json({ valid: false, error: "Chương trình giới thiệu hiện đang tạm đóng." });
   }
-
-  const referrer = await findAffiliateByCode(siteSlug, code);
   if (!referrer) {
     return NextResponse.json({ valid: false, error: "Mã giới thiệu không tồn tại tại cửa hàng này." });
   }
@@ -43,20 +46,28 @@ export async function POST(req: Request) {
 
   const buyerEmail = (body.email ?? "").trim().toLowerCase();
   const buyerIp = extractClientIp(req);
-  const buyerDeviceId = (body.device_id ?? "").trim() || null;
+  const buyerDeviceId = (body.fp?.device_id ?? body.device_id ?? "").trim() || null;
+  const buyerFpHash = (body.fp?.fp_hash ?? "").trim() || null;
 
+  const risk = evaluateFraudRisk({ req, email: buyerEmail, phone: body.phone, fp: body.fp });
   if (
-    isSelfReferralFraud(referrer, {
-      userId: currentUserId,
-      email: buyerEmail,
-      ip: buyerIp,
-      deviceId: buyerDeviceId,
-      phone: body.phone,
-    })
+    risk.blockAllReward ||
+    isSelfReferralFraud(
+      referrer,
+      {
+        userId: currentUserId,
+        email: buyerEmail,
+        ip: buyerIp,
+        deviceId: buyerDeviceId,
+        fpHash: buyerFpHash,
+        phone: body.phone,
+      },
+      signalsMap,
+    )
   ) {
     return NextResponse.json({
       valid: false,
-      error: "Không áp dụng hoa hồng khi tự tạo tài khoản hoặc mua từ cùng thiết bị/IP với người giới thiệu.",
+      error: "Mã giới thiệu không áp dụng cho phiên mua hàng này theo quy định chống gian lận của hệ thống.",
     });
   }
 

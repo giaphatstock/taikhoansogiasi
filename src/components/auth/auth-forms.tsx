@@ -3,6 +3,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { AuthForm } from "./auth-form";
 import { useAuth } from "./auth-provider";
+import { collectClientFingerprint } from "@/lib/client-fingerprint";
 
 export function LoginForm() {
   const router = useRouter();
@@ -15,10 +16,11 @@ export function LoginForm() {
     <AuthForm
       mode="login"
       onSubmit={async ({ email, password }) => {
+        const fp = await collectClientFingerprint();
         const res = await fetch("/api/auth/login", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email, password }),
+          body: JSON.stringify({ email, password, fp }),
         });
         const data = (await res.json()) as { ok?: boolean; error?: string };
         if (!res.ok) return data.error ?? "Email hoặc mật khẩu không đúng.";
@@ -38,10 +40,11 @@ export function RegisterForm() {
     <AuthForm
       mode="register"
       onSubmit={async ({ email, password, fullName }) => {
+        const fp = await collectClientFingerprint();
         const res = await fetch("/api/auth/register", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email, password, fullName }),
+          body: JSON.stringify({ email, password, fullName, fp }),
         });
         const data = (await res.json()) as { ok?: boolean; error?: string };
         if (!res.ok) return data.error ?? "Không thể đăng ký tài khoản.";
@@ -49,7 +52,7 @@ export function RegisterForm() {
         const loginRes = await fetch("/api/auth/login", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email, password }),
+          body: JSON.stringify({ email, password, fp }),
         });
         if (!loginRes.ok) return "Tạo tài khoản thành công! Vui lòng đăng nhập.";
         await refreshAuth();

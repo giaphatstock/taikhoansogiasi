@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { extractClientIp } from "@/lib/db/affiliate";
+import { recordUserSignals, type RawClientFingerprint } from "@/lib/anti-fraud";
 
 function currentSiteSlug(): string {
   return (process.env.NEXT_PUBLIC_PARTNER_SLUG ?? "").trim().toLowerCase() || "main";
@@ -10,9 +12,9 @@ function currentSiteSlug(): string {
  * Site-isolated login: accounts registered on one storefront cannot sign in on another storefront.
  */
 export async function POST(req: Request) {
-  let body: { email?: string; password?: string };
+  let body: { email?: string; password?: string; fp?: RawClientFingerprint };
   try {
-    body = (await req.json()) as { email?: string; password?: string };
+    body = (await req.json()) as typeof body;
   } catch {
     return NextResponse.json({ error: "Dữ liệu không hợp lệ." }, { status: 400 });
   }
@@ -52,6 +54,16 @@ export async function POST(req: Request) {
       },
       { status: 401 },
     );
+  }
+
+  if (profile?.id) {
+    await recordUserSignals({
+      userId: profile.id,
+      email,
+      ip: extractClientIp(req),
+      deviceId: body.fp?.device_id,
+      fpHash: body.fp?.fp_hash,
+    }).catch(() => {});
   }
 
   return NextResponse.json({ ok: true });

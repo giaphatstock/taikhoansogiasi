@@ -10,6 +10,12 @@ import {
   type AffiliateProfile,
   type PendingReferralClaim,
 } from "@/lib/affiliate";
+import {
+  canonicalizeEmail,
+  hasSignalOverlap,
+  loadUserSignalsMap,
+  recordUserSignals,
+} from "@/lib/anti-fraud";
 
 const CONFIG_KEY = "affiliate_config_v1";
 const PROFILES_KEY = "affiliate_profiles_v1";
@@ -116,8 +122,18 @@ export async function getOrCreateAffiliateProfile(params: {
   fullName: string;
   ip?: string | null;
   deviceId?: string | null;
+  fpHash?: string | null;
   phone?: string | null;
 }): Promise<AffiliateProfile> {
+  await recordUserSignals({
+    userId: params.userId,
+    email: params.email,
+    ip: params.ip,
+    deviceId: params.deviceId,
+    fpHash: params.fpHash,
+    phone: params.phone,
+  }).catch(() => {});
+
   const profiles = await loadAllAffiliateProfiles();
   const idx = profiles.findIndex((p) => p.site_slug === params.siteSlug && p.user_id === params.userId);
   const cleanPhone = normalizePhoneDigits(params.phone);
@@ -126,10 +142,12 @@ export async function getOrCreateAffiliateProfile(params: {
     const existing = profiles[idx];
     const nextIps = appendUnique(existing.known_ips, params.ip);
     const nextDevices = appendUnique(existing.known_devices, params.deviceId);
+    const nextFps = appendUnique(existing.known_fps, params.fpHash);
     const nextPhones = appendUnique(existing.known_phones, cleanPhone);
     const changed =
       nextIps.length !== (existing.known_ips?.length ?? 0) ||
       nextDevices.length !== (existing.known_devices?.length ?? 0) ||
+      nextFps.length !== (existing.known_fps?.length ?? 0) ||
       nextPhones.length !== (existing.known_phones?.length ?? 0);
 
     if (changed) {
@@ -137,6 +155,7 @@ export async function getOrCreateAffiliateProfile(params: {
         ...existing,
         known_ips: nextIps,
         known_devices: nextDevices,
+        known_fps: nextFps,
         known_phones: nextPhones,
       };
       const nextAll = [...profiles];
@@ -161,6 +180,7 @@ export async function getOrCreateAffiliateProfile(params: {
     code,
     known_ips: appendUnique(undefined, params.ip),
     known_devices: appendUnique(undefined, params.deviceId),
+    known_fps: appendUnique(undefined, params.fpHash),
     known_phones: appendUnique(undefined, cleanPhone),
     created_at: new Date().toISOString(),
   };
@@ -170,18 +190,38 @@ export async function getOrCreateAffiliateProfile(params: {
 }
 
 /**
- * Checks Rule 1: Self-referral / sockpuppet detection (same user, email, IP, device, or phone).
+ * Checks Rule 1: Self-referral / sockpuppet detection across live signals AND
+ * historical registration/login signals (user_id, canonical Gmail, IP, device_id,
+ * Canvas/WebGL/Audio/Font fp_hash, phone).
  */
 export function isSelfReferralFraud(
   referrer: AffiliateProfile,
-  buyer: { userId: string | null; email: string; ip?: string | null; deviceId?: string | null; phone?: string | null },
+  buyer: {
+    userId: string | null;
+    email: string;
+    ip?: string | null;
+    deviceId?: string | null;
+    fpHash?: string | null;
+    phone?: string | null;
+  },
+  signalsMap?: Record<string, import("@/lib/anti-fraud").UserSignalRecord>,
 ): boolean {
   if (buyer.userId && referrer.user_id === buyer.userId) return true;
-  if (buyer.email && referrer.email.toLowerCase() === buyer.email.trim().toLowerCase()) return true;
+  if (buyer.email && canonicalizeEmail(referrer.email) === canonicalizeEmail(buyer.email)) return true;
   if (buyer.ip && (referrer.known_ips ?? []).includes(buyer.ip)) return true;
   if (buyer.deviceId && (referrer.known_devices ?? []).includes(buyer.deviceId)) return true;
+  if (buyer.fpHash && (referrer.known_fps ?? []).includes(buyer.fpHash)) return true;
   const cleanPhone = normalizePhoneDigits(buyer.phone);
   if (cleanPhone && (referrer.known_phones ?? []).includes(cleanPhone)) return true;
+
+  if (signalsMap) {
+    const refSig = signalsMap[`uid:${referrer.user_id}`] ?? signalsMap[`email:${canonicalizeEmail(referrer.email)}`];
+    const buyerSig =
+      (buyer.userId ? signalsMap[`uid:${buyer.userId}`] : undefined) ??
+      (buyer.email ? signalsMap[`email:${canonicalizeEmail(buyer.email)}`] : undefined);
+    if (hasSignalOverlap(refSig, buyerSig, buyer)) return true;
+  }
+
   return false;
 }
 
@@ -208,16 +248,17 @@ function buyerBindingKeys(
   siteSlug: string,
   userId: string | null,
   email: string,
-  extra?: { phone?: string | null; ip?: string | null; deviceId?: string | null },
+  extra?: { phone?: string | null; ip?: string | null; deviceId?: string | null; fpHash?: string | null },
 ): string[] {
   const keys: string[] = [];
   if (userId) keys.push(`${siteSlug}::uid:${userId}`);
-  const cleanEmail = email.trim().toLowerCase();
-  if (cleanEmail) keys.push(`${siteSlug}::email:${cleanEmail}`);
+  const canonEmail = canonicalizeEmail(email);
+  if (canonEmail) keys.push(`${siteSlug}::email:${canonEmail}`);
   const cleanPhone = normalizePhoneDigits(extra?.phone);
   if (cleanPhone) keys.push(`${siteSlug}::phone:${cleanPhone}`);
   if (extra?.ip) keys.push(`${siteSlug}::ip:${extra.ip}`);
   if (extra?.deviceId) keys.push(`${siteSlug}::did:${extra.deviceId}`);
+  if (extra?.fpHash) keys.push(`${siteSlug}::fp:${extra.fpHash}`);
   return keys;
 }
 
@@ -228,7 +269,7 @@ export async function findBuyerBinding(
   siteSlug: string,
   userId: string | null,
   email: string,
-  extra?: { phone?: string | null; ip?: string | null; deviceId?: string | null },
+  extra?: { phone?: string | null; ip?: string | null; deviceId?: string | null; fpHash?: string | null },
 ): Promise<BuyerReferralBinding | null> {
   const map = await readSetting<Record<string, BuyerReferralBinding>>(BINDINGS_KEY, {});
   for (const k of buyerBindingKeys(siteSlug, userId, email, extra)) {
@@ -255,11 +296,12 @@ export async function recordAffiliateReward(orderId: string): Promise<boolean> {
   const claim = pendingMap[orderId];
   if (!claim) return false;
 
-  const [config, profiles, earnings, bindings] = await Promise.all([
+  const [config, profiles, earnings, bindings, signalsMap] = await Promise.all([
     getAffiliateConfig(claim.site_slug),
     loadAllAffiliateProfiles(),
     loadAllAffiliateEarnings(),
     readSetting<Record<string, BuyerReferralBinding>>(BINDINGS_KEY, {}),
+    loadUserSignalsMap(),
   ]);
 
   // Idempotency check: never double-credit the same order
@@ -275,32 +317,37 @@ export async function recordAffiliateReward(orderId: string): Promise<boolean> {
     return false;
   }
 
-  // Rule 1: Self-referral / sockpuppet check -> 0 reward (no commission at all)
+  // Rule 1: Self-referral / sockpuppet check (including registration & login signals) -> 0 reward
   const referrerProfile = profiles.find(
     (p) => p.site_slug === claim.site_slug && p.user_id === claim.referrer_user_id,
   );
   if (
     referrerProfile &&
-    isSelfReferralFraud(referrerProfile, {
-      userId: claim.buyer_user_id,
-      email: claim.buyer_email,
-      ip: claim.buyer_ip,
-      deviceId: claim.buyer_device_id,
-      phone: claim.buyer_phone,
-    })
+    isSelfReferralFraud(
+      referrerProfile,
+      {
+        userId: claim.buyer_user_id,
+        email: claim.buyer_email,
+        ip: claim.buyer_ip,
+        deviceId: claim.buyer_device_id,
+        fpHash: claim.buyer_fp_hash,
+        phone: claim.buyer_phone,
+      },
+      signalsMap,
+    )
   ) {
     delete pendingMap[orderId];
     await writeSetting(PENDING_KEY, pendingMap);
     return false;
   }
 
-  // Rule 2: Check ALL identity keys (uid, email, phone, IP, deviceId).
-  // If buyer creates a second account on the same device/IP/phone, priorPaidCount >= 1
-  // so they ONLY get repeat_order_percent (e.g. 10%), NEVER the first-order cash bonus.
+  // Rule 2: Check ALL identity keys (uid, canonical email, phone, IP, deviceId, Canvas/WebGL/Audio/Font fpHash).
+  // If buyer creates a secondary account, priorPaidCount >= 1 -> ONLY repeat_order_percent%, NO first-order cash bonus.
   const keys = buyerBindingKeys(claim.site_slug, claim.buyer_user_id, claim.buyer_email, {
     phone: claim.buyer_phone,
     ip: claim.buyer_ip,
     deviceId: claim.buyer_device_id,
+    fpHash: claim.buyer_fp_hash,
   });
   let priorPaidCount = 0;
   let matchedBySecondarySignal = false;
@@ -323,7 +370,7 @@ export async function recordAffiliateReward(orderId: string): Promise<boolean> {
   const rewardLabel = isFirstOrder
     ? `Đơn đầu tiên (+${config.first_order_bonus.toLocaleString("vi-VN")}đ)`
     : matchedBySecondarySignal
-      ? `Trùng thiết bị/IP/SĐT — áp dụng ${config.repeat_order_percent}%`
+      ? `Tái sử dụng cùng nhóm tài khoản — áp dụng ${config.repeat_order_percent}%`
       : `Đơn thứ ${orderNumber} (${config.repeat_order_percent}%)`;
 
   if (rewardAmount > 0) {

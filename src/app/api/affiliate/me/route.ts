@@ -27,6 +27,7 @@ export async function GET(req: Request) {
   const siteSlug = getActiveSiteSlug();
   const clientIp = extractClientIp(req);
   const deviceId = req.headers.get("x-device-id")?.trim() || null;
+  const fpHash = req.headers.get("x-fp-hash")?.trim() || null;
   const admin = createAdminClient();
   const [{ data: prof }, config, earnings, payouts] = await Promise.all([
     admin.from("profiles").select("full_name, email").eq("id", userData.user.id).maybeSingle(),
@@ -44,6 +45,7 @@ export async function GET(req: Request) {
     fullName,
     ip: clientIp,
     deviceId,
+    fpHash,
   });
 
   const { earned, pendingPayout, paidOut, available, myEarnings, myPayouts } = computeAffiliateBalance(

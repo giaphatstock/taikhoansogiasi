@@ -22,6 +22,12 @@ import {
   isSelfReferralFraud,
   recordAffiliateReward,
 } from "@/lib/db/affiliate";
+import {
+  evaluateFraudRisk,
+  loadUserSignalsMap,
+  recordUserSignals,
+  type RawClientFingerprint,
+} from "@/lib/anti-fraud";
 import { formatVND } from "@/lib/format";
 
 interface CreateOrderBody {
@@ -31,6 +37,7 @@ interface CreateOrderBody {
   coupon_code?: string;
   referral_code?: string;
   device_id?: string;
+  fp?: RawClientFingerprint;
   items?: { variantId: string; quantity: number }[];
 }
 
@@ -252,34 +259,57 @@ export async function POST(req: Request) {
     }
   }
 
-  // Affiliate referral attribution (strictly isolated per site_slug, anti-fraud checked, rewarded only after payment completes)
+  // Affiliate referral attribution (strictly isolated per site_slug, multi-layer anti-fraud checked, rewarded only after payment completes)
   try {
+    const buyerIp = extractClientIp(req);
+    const buyerDeviceId = (body.fp?.device_id ?? body.device_id ?? "").trim() || null;
+    const buyerFpHash = (body.fp?.fp_hash ?? "").trim() || null;
+
+    // Always record buyer signals (IP, device, Canvas/WebGL/Audio/Font fp_hash, phone)
+    await recordUserSignals({
+      userId,
+      email,
+      ip: buyerIp,
+      deviceId: buyerDeviceId,
+      fpHash: buyerFpHash,
+      phone,
+    }).catch(() => {});
+
     const siteSlug = getActiveSiteSlug();
-    const affConfig = await getAffiliateConfig(siteSlug);
-    if (affConfig.enabled && totalAmount > 0) {
-      const buyerIp = extractClientIp(req);
-      const buyerDeviceId = (body.device_id ?? "").trim() || null;
+    const [affConfig, signalsMap] = await Promise.all([
+      getAffiliateConfig(siteSlug),
+      loadUserSignalsMap(),
+    ]);
+    const fraudRisk = evaluateFraudRisk({ req, email, phone, fp: body.fp });
+
+    if (affConfig.enabled && totalAmount > 0 && !fraudRisk.blockAllReward) {
       const explicitRefCode = normalizeReferralCode(body.referral_code);
       let refUserId: string | null = null;
       let refCode: string | null = null;
 
-      // 1. Existing buyer -> referrer binding on this site (including secondary device/IP/phone signals)
+      // 1. Existing buyer -> referrer binding on this site (including secondary device/IP/phone/fpHash signals)
       const existingBinding = await findBuyerBinding(siteSlug, userId, email, {
         phone,
         ip: buyerIp,
         deviceId: buyerDeviceId,
+        fpHash: buyerFpHash,
       });
       if (existingBinding) {
         const boundReferrer = await findAffiliateByCode(siteSlug, existingBinding.referrer_code);
         if (
           !boundReferrer ||
-          !isSelfReferralFraud(boundReferrer, {
-            userId,
-            email,
-            ip: buyerIp,
-            deviceId: buyerDeviceId,
-            phone,
-          })
+          !isSelfReferralFraud(
+            boundReferrer,
+            {
+              userId,
+              email,
+              ip: buyerIp,
+              deviceId: buyerDeviceId,
+              fpHash: buyerFpHash,
+              phone,
+            },
+            signalsMap,
+          )
         ) {
           refUserId = existingBinding.referrer_user_id;
           refCode = existingBinding.referrer_code;
@@ -288,13 +318,18 @@ export async function POST(req: Request) {
         const referrer = await findAffiliateByCode(siteSlug, explicitRefCode);
         if (
           referrer &&
-          !isSelfReferralFraud(referrer, {
-            userId,
-            email,
-            ip: buyerIp,
-            deviceId: buyerDeviceId,
-            phone,
-          })
+          !isSelfReferralFraud(
+            referrer,
+            {
+              userId,
+              email,
+              ip: buyerIp,
+              deviceId: buyerDeviceId,
+              fpHash: buyerFpHash,
+              phone,
+            },
+            signalsMap,
+          )
         ) {
           refUserId = referrer.user_id;
           refCode = referrer.code;
@@ -313,6 +348,7 @@ export async function POST(req: Request) {
           buyer_phone: phone,
           buyer_ip: buyerIp,
           buyer_device_id: buyerDeviceId,
+          buyer_fp_hash: buyerFpHash,
           order_amount: totalAmount,
           created_at: new Date().toISOString(),
         });

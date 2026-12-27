@@ -50,6 +50,7 @@ export interface AffiliateProfile {
   /** Anti-fraud signals recorded when the referrer visits /affiliate or places orders */
   known_ips?: string[];
   known_devices?: string[];
+  known_fps?: string[];
   known_phones?: string[];
   created_at: string;
 }
@@ -97,6 +98,7 @@ export interface PendingReferralClaim {
   buyer_phone?: string | null;
   buyer_ip?: string | null;
   buyer_device_id?: string | null;
+  buyer_fp_hash?: string | null;
   order_amount: number;
   created_at: string;
 }

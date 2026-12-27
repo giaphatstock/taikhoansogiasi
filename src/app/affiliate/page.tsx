@@ -6,6 +6,7 @@ import { AlertTriangle, Check, CheckCircle2, Clock, Coins, Copy, Gift, Link2, Lo
 import { formatVND } from "@/lib/format";
 import type { AffiliateConfig, AffiliateEarning, AffiliatePayout, AffiliateProfile } from "@/lib/affiliate";
 import { getOrCreateDeviceId } from "@/components/store/ref-capture";
+import { collectClientFingerprint } from "@/lib/client-fingerprint";
 
 interface AffiliateMeData {
   site_slug: string;
@@ -42,8 +43,12 @@ export default function CustomerAffiliatePage() {
   const [payoutMsg, setPayoutMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   const load = useCallback(async () => {
+    const fp = await collectClientFingerprint();
     const res = await fetch("/api/affiliate/me", {
-      headers: { "x-device-id": getOrCreateDeviceId() },
+      headers: {
+        "x-device-id": fp.device_id || getOrCreateDeviceId(),
+        "x-fp-hash": fp.fp_hash,
+      },
     });
     const json = (await res.json()) as AffiliateMeData & { error?: string };
     if (!res.ok) {
@@ -199,19 +204,19 @@ export default function CustomerAffiliatePage() {
       <section className="rounded-2xl border border-amber-600/30 bg-amber-50/85 p-5 text-sm text-amber-950">
         <div className="flex items-start gap-3">
           <AlertTriangle className="mt-0.5 size-5 shrink-0 text-amber-700" aria-hidden />
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <h2 className="font-bold">Lưu ý &amp; Các trường hợp không áp dụng hoa hồng</h2>
-            <ul className="list-disc space-y-1 pl-5 text-xs leading-relaxed sm:text-[13px]">
+            <ul className="list-disc space-y-1.5 pl-5 text-xs leading-relaxed sm:text-[13px]">
               <li>
-                <strong>Tự tạo tài khoản mới và mua hàng</strong> (không phải giới thiệu người mua thật, phát hiện trùng thiết bị, IP hoặc SĐT/Zalo với chủ mã):{" "}
+                <strong>Tự giới thiệu / Tự mua hàng (không phải người mua thật):</strong> Hệ thống AI quét và thuật toán đối soát đa tầng tự động phát hiện các dấu hiệu bất thường hoặc trùng lặp liên quan đến chủ mã (bao gồm cả dữ liệu liên kết và hành vi bất thường) →{" "}
                 <strong>không áp dụng bất kỳ hoa hồng nào (0đ)</strong>.
               </li>
               <li>
-                <strong>Người được giới thiệu cố tình tạo thêm tài khoản phụ để nhập lại mã của bạn mua</strong> (phát hiện trùng thiết bị, IP hoặc SĐT/Zalo đã từng mua trước đó):{" "}
+                <strong>Người được giới thiệu tạo tài khoản phụ để nhập lại mã:</strong> Khi thuật toán cao cấp nhận diện hành vi tái sử dụng mã từ cùng nhóm người mua/tài khoản trước đó →{" "}
                 <strong>chỉ tính thưởng {data.config.repeat_order_percent}% trên giá trị đơn hàng, không thưởng tiền mặt đơn đầu ({formatVND(data.config.first_order_bonus)})</strong>.
               </li>
               <li>
-                Hoa hồng chỉ được cộng vào số dư Affiliate sau khi đơn hàng được thanh toán hoàn tất.
+                <strong>Thời điểm ghi nhận:</strong> Hoa hồng chỉ được cộng vào số dư Affiliate sau khi đơn hàng được thanh toán hoàn tất và vượt qua bước kiểm duyệt tự động của hệ thống.
               </li>
             </ul>
           </div>
