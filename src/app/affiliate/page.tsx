@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { Check, CheckCircle2, Clock, Coins, Copy, Gift, Link2, Loader2, Wallet } from "lucide-react";
+import { AlertTriangle, Check, CheckCircle2, Clock, Coins, Copy, Gift, Link2, Loader2, Wallet } from "lucide-react";
 import { formatVND } from "@/lib/format";
 import type { AffiliateConfig, AffiliateEarning, AffiliatePayout, AffiliateProfile } from "@/lib/affiliate";
+import { getOrCreateDeviceId } from "@/components/store/ref-capture";
 
 interface AffiliateMeData {
   site_slug: string;
@@ -41,7 +42,9 @@ export default function CustomerAffiliatePage() {
   const [payoutMsg, setPayoutMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   const load = useCallback(async () => {
-    const res = await fetch("/api/affiliate/me");
+    const res = await fetch("/api/affiliate/me", {
+      headers: { "x-device-id": getOrCreateDeviceId() },
+    });
     const json = (await res.json()) as AffiliateMeData & { error?: string };
     if (!res.ok) {
       setError(json.error ?? "Vui lòng đăng nhập để xem mục Affiliate.");
@@ -188,6 +191,29 @@ export default function CustomerAffiliatePage() {
               {copiedLink ? <Check className="size-4 text-emerald-300" /> : <Link2 className="size-4" />}
               {copiedLink ? "Đã copy link giới thiệu!" : "Copy link giới thiệu (tự điền mã khi mua)"}
             </button>
+          </div>
+        </div>
+      </section>
+
+      {/* Anti-fraud & Program Rules Notice */}
+      <section className="rounded-2xl border border-amber-600/30 bg-amber-50/85 p-5 text-sm text-amber-950">
+        <div className="flex items-start gap-3">
+          <AlertTriangle className="mt-0.5 size-5 shrink-0 text-amber-700" aria-hidden />
+          <div className="space-y-1.5">
+            <h2 className="font-bold">Lưu ý &amp; Các trường hợp không áp dụng hoa hồng</h2>
+            <ul className="list-disc space-y-1 pl-5 text-xs leading-relaxed sm:text-[13px]">
+              <li>
+                <strong>Tự tạo tài khoản mới và mua hàng</strong> (không phải giới thiệu người mua thật, phát hiện trùng thiết bị, IP hoặc SĐT/Zalo với chủ mã):{" "}
+                <strong>không áp dụng bất kỳ hoa hồng nào (0đ)</strong>.
+              </li>
+              <li>
+                <strong>Người được giới thiệu cố tình tạo thêm tài khoản phụ để nhập lại mã của bạn mua</strong> (phát hiện trùng thiết bị, IP hoặc SĐT/Zalo đã từng mua trước đó):{" "}
+                <strong>chỉ tính thưởng {data.config.repeat_order_percent}% trên giá trị đơn hàng, không thưởng tiền mặt đơn đầu ({formatVND(data.config.first_order_bonus)})</strong>.
+              </li>
+              <li>
+                Hoa hồng chỉ được cộng vào số dư Affiliate sau khi đơn hàng được thanh toán hoàn tất.
+              </li>
+            </ul>
           </div>
         </div>
       </section>

@@ -5,6 +5,7 @@ import { getActiveSiteSlug } from "@/lib/coupons";
 import { generateAffiliatePayoutCode, type AffiliatePayout } from "@/lib/affiliate";
 import {
   computeAffiliateBalance,
+  extractClientIp,
   getAffiliateConfig,
   getOrCreateAffiliateProfile,
   loadAllAffiliateEarnings,
@@ -12,7 +13,7 @@ import {
   saveAllAffiliatePayouts,
 } from "@/lib/db/affiliate";
 
-export async function GET() {
+export async function GET(req: Request) {
   if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
     return NextResponse.json({ error: "Server chưa cấu hình." }, { status: 503 });
   }
@@ -24,6 +25,8 @@ export async function GET() {
   }
 
   const siteSlug = getActiveSiteSlug();
+  const clientIp = extractClientIp(req);
+  const deviceId = req.headers.get("x-device-id")?.trim() || null;
   const admin = createAdminClient();
   const [{ data: prof }, config, earnings, payouts] = await Promise.all([
     admin.from("profiles").select("full_name, email").eq("id", userData.user.id).maybeSingle(),
@@ -39,6 +42,8 @@ export async function GET() {
     userId: userData.user.id,
     email,
     fullName,
+    ip: clientIp,
+    deviceId,
   });
 
   const { earned, pendingPayout, paidOut, available, myEarnings, myPayouts } = computeAffiliateBalance(

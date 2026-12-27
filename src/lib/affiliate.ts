@@ -16,7 +16,7 @@ export interface AffiliateConfig {
 
 export const DEFAULT_NOTICE_TITLE = "Thông Báo Chương Trình Tiếp Thị";
 export const DEFAULT_NOTICE_BODY =
-  "Giới thiệu người mua: đơn hàng đầu người được giới thiệu phát sinh bạn được thưởng ngay {{bonus}}, từ các đơn tiếp theo sẽ nhận được {{percent}} vào Hồ sơ → Affiliate.\n\nLưu ý: khi người mua nhập mã giới thiệu của bạn thì chương trình mới được tính ghi nhận.\n\nChúc bạn có trải nghiệm vui vẻ tại {{brand}}!";
+  "Giới thiệu người mua: đơn hàng đầu người được giới thiệu phát sinh bạn được thưởng ngay {{bonus}}, từ các đơn tiếp theo sẽ nhận được {{percent}} vào Hồ sơ → Affiliate.\n\nLưu ý: khi người mua nhập mã giới thiệu của bạn thì chương trình mới được tính ghi nhận. Không áp dụng hoa hồng cho hành vi tự tạo tài khoản mua hàng; trường hợp người mua tạo thêm tài khoản phụ để nhập lại mã sẽ chỉ tính thưởng {{percent}} (không thưởng tiền mặt đơn đầu).\n\nChúc bạn có trải nghiệm vui vẻ tại {{brand}}!";
 
 export const DEFAULT_AFFILIATE_CONFIG: AffiliateConfig = {
   enabled: true,
@@ -47,6 +47,10 @@ export interface AffiliateProfile {
   full_name: string;
   /** 6-char referral code, e.g. RF7K9P */
   code: string;
+  /** Anti-fraud signals recorded when the referrer visits /affiliate or places orders */
+  known_ips?: string[];
+  known_devices?: string[];
+  known_phones?: string[];
   created_at: string;
 }
 
@@ -90,8 +94,16 @@ export interface PendingReferralClaim {
   ticket_code: string;
   buyer_user_id: string | null;
   buyer_email: string;
+  buyer_phone?: string | null;
+  buyer_ip?: string | null;
+  buyer_device_id?: string | null;
   order_amount: number;
   created_at: string;
+}
+
+export function normalizePhoneDigits(raw: string | null | undefined): string {
+  const digits = (raw ?? "").replace(/\D/g, "");
+  return digits.length >= 9 ? digits : "";
 }
 
 export const REFERRAL_CODE_RE = /^[A-Z0-9]{5,8}$/;

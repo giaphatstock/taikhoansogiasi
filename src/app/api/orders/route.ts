@@ -15,9 +15,11 @@ import { attachPendingCouponToOrder, loadAllCoupons, recordCouponRedemption } fr
 import { normalizeReferralCode, REFERRAL_CODE_RE } from "@/lib/affiliate";
 import {
   attachPendingReferral,
+  extractClientIp,
   findAffiliateByCode,
   findBuyerBinding,
   getAffiliateConfig,
+  isSelfReferralFraud,
   recordAffiliateReward,
 } from "@/lib/db/affiliate";
 import { formatVND } from "@/lib/format";
@@ -28,6 +30,7 @@ interface CreateOrderBody {
   customer_phone?: string;
   coupon_code?: string;
   referral_code?: string;
+  device_id?: string;
   items?: { variantId: string; quantity: number }[];
 }
 
@@ -249,26 +252,49 @@ export async function POST(req: Request) {
     }
   }
 
-  // Affiliate referral attribution (strictly isolated per site_slug, rewarded only after payment completes)
+  // Affiliate referral attribution (strictly isolated per site_slug, anti-fraud checked, rewarded only after payment completes)
   try {
     const siteSlug = getActiveSiteSlug();
     const affConfig = await getAffiliateConfig(siteSlug);
     if (affConfig.enabled && totalAmount > 0) {
+      const buyerIp = extractClientIp(req);
+      const buyerDeviceId = (body.device_id ?? "").trim() || null;
       const explicitRefCode = normalizeReferralCode(body.referral_code);
       let refUserId: string | null = null;
       let refCode: string | null = null;
 
-      // 1. Existing buyer -> referrer binding on this site takes precedence for repeat orders
-      const existingBinding = await findBuyerBinding(siteSlug, userId, email);
+      // 1. Existing buyer -> referrer binding on this site (including secondary device/IP/phone signals)
+      const existingBinding = await findBuyerBinding(siteSlug, userId, email, {
+        phone,
+        ip: buyerIp,
+        deviceId: buyerDeviceId,
+      });
       if (existingBinding) {
-        refUserId = existingBinding.referrer_user_id;
-        refCode = existingBinding.referrer_code;
+        const boundReferrer = await findAffiliateByCode(siteSlug, existingBinding.referrer_code);
+        if (
+          !boundReferrer ||
+          !isSelfReferralFraud(boundReferrer, {
+            userId,
+            email,
+            ip: buyerIp,
+            deviceId: buyerDeviceId,
+            phone,
+          })
+        ) {
+          refUserId = existingBinding.referrer_user_id;
+          refCode = existingBinding.referrer_code;
+        }
       } else if (explicitRefCode && REFERRAL_CODE_RE.test(explicitRefCode)) {
         const referrer = await findAffiliateByCode(siteSlug, explicitRefCode);
         if (
           referrer &&
-          referrer.user_id !== userId &&
-          referrer.email.toLowerCase() !== email.toLowerCase()
+          !isSelfReferralFraud(referrer, {
+            userId,
+            email,
+            ip: buyerIp,
+            deviceId: buyerDeviceId,
+            phone,
+          })
         ) {
           refUserId = referrer.user_id;
           refCode = referrer.code;
@@ -284,6 +310,9 @@ export async function POST(req: Request) {
           ticket_code: createdOrder.ticket_code,
           buyer_user_id: userId,
           buyer_email: email,
+          buyer_phone: phone,
+          buyer_ip: buyerIp,
+          buyer_device_id: buyerDeviceId,
           order_amount: totalAmount,
           created_at: new Date().toISOString(),
         });

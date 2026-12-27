@@ -9,7 +9,7 @@ import { useAuth } from "@/components/auth/auth-provider";
 import { formatVND } from "@/lib/format";
 import { SITE } from "@/lib/site";
 import { ProductThumb } from "@/components/store/product-thumb";
-import { readStoredRefCode } from "@/components/store/ref-capture";
+import { getOrCreateDeviceId, readStoredRefCode } from "@/components/store/ref-capture";
 
 const inputCls =
   "mt-1.5 h-12 w-full rounded-xl border bg-background px-4 text-sm outline-none focus:border-brand focus:ring-4 focus:ring-brand/10";
@@ -125,7 +125,7 @@ export function CheckoutClient() {
         const res = await fetch("/api/affiliate/validate", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ code: clean, email }),
+          body: JSON.stringify({ code: clean, email, phone, device_id: getOrCreateDeviceId() }),
           signal: ctrl.signal,
         });
         const data = (await res.json()) as { valid?: boolean; code?: string; referrer_name?: string; error?: string };
@@ -143,7 +143,7 @@ export function CheckoutClient() {
       window.clearTimeout(timer);
       ctrl.abort();
     };
-  }, [refInput, email]);
+  }, [refInput, email, phone]);
 
   const appliedDiscount = couponState.status === "valid" ? couponState.discountAmount : 0;
   const payableTotal =
@@ -183,6 +183,7 @@ export function CheckoutClient() {
           customer_phone: phone,
           coupon_code: couponState.status === "valid" ? couponState.code : undefined,
           referral_code: refState.status === "valid" ? refState.code : undefined,
+          device_id: getOrCreateDeviceId(),
           items: itemsPayload,
         }),
       });

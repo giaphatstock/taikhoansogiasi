@@ -2,14 +2,14 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getActiveSiteSlug } from "@/lib/coupons";
 import { normalizeReferralCode, REFERRAL_CODE_RE } from "@/lib/affiliate";
-import { findAffiliateByCode, getAffiliateConfig } from "@/lib/db/affiliate";
+import { extractClientIp, findAffiliateByCode, getAffiliateConfig, isSelfReferralFraud } from "@/lib/db/affiliate";
 
 export async function POST(req: Request) {
   if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
     return NextResponse.json({ valid: false, error: "Hệ thống chưa sẵn sàng." }, { status: 503 });
   }
 
-  let body: { code?: string; email?: string };
+  let body: { code?: string; email?: string; phone?: string; device_id?: string };
   try {
     body = (await req.json()) as typeof body;
   } catch {
@@ -42,11 +42,22 @@ export async function POST(req: Request) {
   }
 
   const buyerEmail = (body.email ?? "").trim().toLowerCase();
+  const buyerIp = extractClientIp(req);
+  const buyerDeviceId = (body.device_id ?? "").trim() || null;
+
   if (
-    (currentUserId && referrer.user_id === currentUserId) ||
-    (buyerEmail && referrer.email.toLowerCase() === buyerEmail)
+    isSelfReferralFraud(referrer, {
+      userId: currentUserId,
+      email: buyerEmail,
+      ip: buyerIp,
+      deviceId: buyerDeviceId,
+      phone: body.phone,
+    })
   ) {
-    return NextResponse.json({ valid: false, error: "Không thể tự nhập mã giới thiệu của chính bạn." });
+    return NextResponse.json({
+      valid: false,
+      error: "Không áp dụng hoa hồng khi tự tạo tài khoản hoặc mua từ cùng thiết bị/IP với người giới thiệu.",
+    });
   }
 
   return NextResponse.json({

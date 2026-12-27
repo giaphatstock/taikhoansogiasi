@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import {
   DEFAULT_AFFILIATE_CONFIG,
   generateReferralCode,
+  normalizePhoneDigits,
   type AffiliateConfig,
   type AffiliateEarning,
   type AffiliatePayout,
@@ -91,15 +92,60 @@ export async function loadAllAffiliateProfiles(): Promise<AffiliateProfile[]> {
   return Array.isArray(arr) ? arr : [];
 }
 
+export function extractClientIp(req: Request): string | null {
+  const forwarded = req.headers.get("x-forwarded-for");
+  if (forwarded) {
+    const first = forwarded.split(",")[0]?.trim();
+    if (first) return first;
+  }
+  const realIp = req.headers.get("x-real-ip")?.trim();
+  return realIp || null;
+}
+
+function appendUnique(list: string[] | undefined, value: string | null | undefined, limit = 10): string[] {
+  const clean = (value ?? "").trim();
+  const next = new Set(list ?? []);
+  if (clean) next.add(clean);
+  return Array.from(next).slice(-limit);
+}
+
 export async function getOrCreateAffiliateProfile(params: {
   siteSlug: string;
   userId: string;
   email: string;
   fullName: string;
+  ip?: string | null;
+  deviceId?: string | null;
+  phone?: string | null;
 }): Promise<AffiliateProfile> {
   const profiles = await loadAllAffiliateProfiles();
-  const existing = profiles.find((p) => p.site_slug === params.siteSlug && p.user_id === params.userId);
-  if (existing) return existing;
+  const idx = profiles.findIndex((p) => p.site_slug === params.siteSlug && p.user_id === params.userId);
+  const cleanPhone = normalizePhoneDigits(params.phone);
+
+  if (idx !== -1) {
+    const existing = profiles[idx];
+    const nextIps = appendUnique(existing.known_ips, params.ip);
+    const nextDevices = appendUnique(existing.known_devices, params.deviceId);
+    const nextPhones = appendUnique(existing.known_phones, cleanPhone);
+    const changed =
+      nextIps.length !== (existing.known_ips?.length ?? 0) ||
+      nextDevices.length !== (existing.known_devices?.length ?? 0) ||
+      nextPhones.length !== (existing.known_phones?.length ?? 0);
+
+    if (changed) {
+      const updated: AffiliateProfile = {
+        ...existing,
+        known_ips: nextIps,
+        known_devices: nextDevices,
+        known_phones: nextPhones,
+      };
+      const nextAll = [...profiles];
+      nextAll[idx] = updated;
+      await writeSetting(PROFILES_KEY, nextAll);
+      return updated;
+    }
+    return existing;
+  }
 
   let code = generateReferralCode();
   for (let i = 0; i < 10; i++) {
@@ -113,11 +159,30 @@ export async function getOrCreateAffiliateProfile(params: {
     email: params.email.trim().toLowerCase(),
     full_name: params.fullName.trim() || params.email,
     code,
+    known_ips: appendUnique(undefined, params.ip),
+    known_devices: appendUnique(undefined, params.deviceId),
+    known_phones: appendUnique(undefined, cleanPhone),
     created_at: new Date().toISOString(),
   };
 
   await writeSetting(PROFILES_KEY, [created, ...profiles]);
   return created;
+}
+
+/**
+ * Checks Rule 1: Self-referral / sockpuppet detection (same user, email, IP, device, or phone).
+ */
+export function isSelfReferralFraud(
+  referrer: AffiliateProfile,
+  buyer: { userId: string | null; email: string; ip?: string | null; deviceId?: string | null; phone?: string | null },
+): boolean {
+  if (buyer.userId && referrer.user_id === buyer.userId) return true;
+  if (buyer.email && referrer.email.toLowerCase() === buyer.email.trim().toLowerCase()) return true;
+  if (buyer.ip && (referrer.known_ips ?? []).includes(buyer.ip)) return true;
+  if (buyer.deviceId && (referrer.known_devices ?? []).includes(buyer.deviceId)) return true;
+  const cleanPhone = normalizePhoneDigits(buyer.phone);
+  if (cleanPhone && (referrer.known_phones ?? []).includes(cleanPhone)) return true;
+  return false;
 }
 
 export async function findAffiliateByCode(siteSlug: string, code: string): Promise<AffiliateProfile | null> {
@@ -139,11 +204,20 @@ export async function saveAllAffiliatePayouts(payouts: AffiliatePayout[]): Promi
   return writeSetting(PAYOUTS_KEY, payouts);
 }
 
-function buyerBindingKeys(siteSlug: string, userId: string | null, email: string): string[] {
+function buyerBindingKeys(
+  siteSlug: string,
+  userId: string | null,
+  email: string,
+  extra?: { phone?: string | null; ip?: string | null; deviceId?: string | null },
+): string[] {
   const keys: string[] = [];
   if (userId) keys.push(`${siteSlug}::uid:${userId}`);
   const cleanEmail = email.trim().toLowerCase();
   if (cleanEmail) keys.push(`${siteSlug}::email:${cleanEmail}`);
+  const cleanPhone = normalizePhoneDigits(extra?.phone);
+  if (cleanPhone) keys.push(`${siteSlug}::phone:${cleanPhone}`);
+  if (extra?.ip) keys.push(`${siteSlug}::ip:${extra.ip}`);
+  if (extra?.deviceId) keys.push(`${siteSlug}::did:${extra.deviceId}`);
   return keys;
 }
 
@@ -154,9 +228,10 @@ export async function findBuyerBinding(
   siteSlug: string,
   userId: string | null,
   email: string,
+  extra?: { phone?: string | null; ip?: string | null; deviceId?: string | null },
 ): Promise<BuyerReferralBinding | null> {
   const map = await readSetting<Record<string, BuyerReferralBinding>>(BINDINGS_KEY, {});
-  for (const k of buyerBindingKeys(siteSlug, userId, email)) {
+  for (const k of buyerBindingKeys(siteSlug, userId, email, extra)) {
     if (map[k]) return map[k];
   }
   return null;
@@ -180,8 +255,9 @@ export async function recordAffiliateReward(orderId: string): Promise<boolean> {
   const claim = pendingMap[orderId];
   if (!claim) return false;
 
-  const [config, earnings, bindings] = await Promise.all([
+  const [config, profiles, earnings, bindings] = await Promise.all([
     getAffiliateConfig(claim.site_slug),
+    loadAllAffiliateProfiles(),
     loadAllAffiliateEarnings(),
     readSetting<Record<string, BuyerReferralBinding>>(BINDINGS_KEY, {}),
   ]);
@@ -199,11 +275,43 @@ export async function recordAffiliateReward(orderId: string): Promise<boolean> {
     return false;
   }
 
-  const keys = buyerBindingKeys(claim.site_slug, claim.buyer_user_id, claim.buyer_email);
+  // Rule 1: Self-referral / sockpuppet check -> 0 reward (no commission at all)
+  const referrerProfile = profiles.find(
+    (p) => p.site_slug === claim.site_slug && p.user_id === claim.referrer_user_id,
+  );
+  if (
+    referrerProfile &&
+    isSelfReferralFraud(referrerProfile, {
+      userId: claim.buyer_user_id,
+      email: claim.buyer_email,
+      ip: claim.buyer_ip,
+      deviceId: claim.buyer_device_id,
+      phone: claim.buyer_phone,
+    })
+  ) {
+    delete pendingMap[orderId];
+    await writeSetting(PENDING_KEY, pendingMap);
+    return false;
+  }
+
+  // Rule 2: Check ALL identity keys (uid, email, phone, IP, deviceId).
+  // If buyer creates a second account on the same device/IP/phone, priorPaidCount >= 1
+  // so they ONLY get repeat_order_percent (e.g. 10%), NEVER the first-order cash bonus.
+  const keys = buyerBindingKeys(claim.site_slug, claim.buyer_user_id, claim.buyer_email, {
+    phone: claim.buyer_phone,
+    ip: claim.buyer_ip,
+    deviceId: claim.buyer_device_id,
+  });
   let priorPaidCount = 0;
+  let matchedBySecondarySignal = false;
+  const primaryKeys = new Set(buyerBindingKeys(claim.site_slug, claim.buyer_user_id, claim.buyer_email));
+
   for (const k of keys) {
     const b = bindings[k];
-    if (b && b.paid_orders > priorPaidCount) priorPaidCount = b.paid_orders;
+    if (b && b.paid_orders > priorPaidCount) {
+      priorPaidCount = b.paid_orders;
+      if (!primaryKeys.has(k)) matchedBySecondarySignal = true;
+    }
   }
 
   const orderNumber = priorPaidCount + 1;
@@ -214,7 +322,9 @@ export async function recordAffiliateReward(orderId: string): Promise<boolean> {
 
   const rewardLabel = isFirstOrder
     ? `Đơn đầu tiên (+${config.first_order_bonus.toLocaleString("vi-VN")}đ)`
-    : `Đơn thứ ${orderNumber} (${config.repeat_order_percent}%)`;
+    : matchedBySecondarySignal
+      ? `Trùng thiết bị/IP/SĐT — áp dụng ${config.repeat_order_percent}%`
+      : `Đơn thứ ${orderNumber} (${config.repeat_order_percent}%)`;
 
   if (rewardAmount > 0) {
     const entry: AffiliateEarning = {
