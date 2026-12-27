@@ -4,11 +4,21 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { generateCode } from "@/lib/vietqr";
 import { createPay2SGatewayOrder, loadPay2SAndBankConfig } from "@/lib/pay2s";
 import { applyMarkup, getActivePartner, getProductMarkup } from "@/lib/partner";
+import {
+  COUPON_CODE_RE,
+  calculateCouponDiscount,
+  getActiveSiteSlug,
+  getUserUsedCount,
+  normalizeCouponCode,
+} from "@/lib/coupons";
+import { attachPendingCouponToOrder, loadAllCoupons, recordCouponRedemption } from "@/lib/db/coupons";
+import { formatVND } from "@/lib/format";
 
 interface CreateOrderBody {
   customer_name?: string;
   customer_email?: string;
   customer_phone?: string;
+  coupon_code?: string;
   items?: { variantId: string; quantity: number }[];
 }
 
@@ -123,9 +133,54 @@ export async function POST(req: Request) {
     });
   }
 
-  const totalAmount = orderItems.reduce((sum, i) => sum + i.unit_price * i.quantity, 0);
+  const sellingTotal = orderItems.reduce((sum, i) => sum + i.unit_price * i.quantity, 0);
   const partnerId = partner?.id || null;
+
+  // Server-side coupon validation & discount calculation
+  const rawCouponCode = normalizeCouponCode(body.coupon_code);
+  let appliedCoupon: { id: string; code: string; site_slug: string; discountAmount: number } | null = null;
+
+  if (rawCouponCode) {
+    if (!COUPON_CODE_RE.test(rawCouponCode)) {
+      return NextResponse.json({ error: "Mã giảm giá không hợp lệ." }, { status: 400 });
+    }
+    const siteSlug = getActiveSiteSlug();
+    const allCoupons = await loadAllCoupons();
+    const coupon = allCoupons.find((c) => c.code === rawCouponCode && c.site_slug === siteSlug && c.is_active);
+    if (!coupon) {
+      return NextResponse.json({ error: "Mã giảm giá không tồn tại hoặc không áp dụng tại cửa hàng này." }, { status: 400 });
+    }
+    if (coupon.used_count >= coupon.max_uses) {
+      return NextResponse.json({ error: "Mã giảm giá đã hết lượt sử dụng." }, { status: 400 });
+    }
+    if (getUserUsedCount(coupon, userId, email) >= coupon.max_uses_per_user) {
+      return NextResponse.json(
+        { error: `Tài khoản này đã dùng hết giới hạn (${coupon.max_uses_per_user} lần) cho mã ${coupon.code}.` },
+        { status: 400 },
+      );
+    }
+    const calc = calculateCouponDiscount({
+      coupon,
+      sellingTotal,
+      baseTotal: baseAmount,
+      isPartnerSite: Boolean(partner),
+    });
+    if (calc.appliedDiscount > 0) {
+      appliedCoupon = {
+        id: coupon.id,
+        code: coupon.code,
+        site_slug: coupon.site_slug,
+        discountAmount: calc.appliedDiscount,
+      };
+    }
+  }
+
+  const totalAmount = Math.max(0, sellingTotal - (appliedCoupon?.discountAmount ?? 0));
   const commissionAmount = partnerId ? Math.max(0, totalAmount - baseAmount) : 0;
+  const initialStatus = totalAmount === 0 ? "paid_processing" : "pending_payment";
+  const initialAdminNote = appliedCoupon
+    ? `[MÃ GIẢM GIÁ: ${appliedCoupon.code} -${formatVND(appliedCoupon.discountAmount)}]`
+    : null;
 
   // Retry ticket_code generation up to 3 times on unique collision
   let createdOrder: { id: string; ticket_code: string } | null = null;
@@ -143,8 +198,9 @@ export async function POST(req: Request) {
         base_amount: baseAmount,
         commission_amount: commissionAmount,
         partner_id: partnerId,
-        status: "pending_payment",
+        status: initialStatus,
         payment_method: "vietqr",
+        admin_note: initialAdminNote,
       })
       .select("id, ticket_code")
       .single();
@@ -165,6 +221,23 @@ export async function POST(req: Request) {
 
   if (itemsErr) {
     return NextResponse.json({ error: "Lỗi lưu chi tiết đơn hàng." }, { status: 500 });
+  }
+
+  if (appliedCoupon) {
+    await attachPendingCouponToOrder(createdOrder.id, {
+      couponId: appliedCoupon.id,
+      code: appliedCoupon.code,
+      site_slug: appliedCoupon.site_slug,
+      userId,
+      email,
+      discount_amount: appliedCoupon.discountAmount,
+      created_at: new Date().toISOString(),
+    }).catch(() => {});
+
+    // If a 100% coupon on the main site brings total to 0 VND, redeem immediately
+    if (totalAmount === 0) {
+      await recordCouponRedemption(createdOrder.id).catch(() => {});
+    }
   }
 
   // If Pay2S Gateway mode is active & configured, create hosted Pay2S checkout link

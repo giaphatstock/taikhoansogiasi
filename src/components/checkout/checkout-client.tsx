@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { ArrowLeft, CheckCircle2, Loader2, ShieldCheck, ShoppingBag } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { ArrowLeft, CheckCircle2, Loader2, ShieldCheck, ShoppingBag, Tag, X } from "lucide-react";
 import { useCart } from "@/components/cart/cart-provider";
 import { useAuth } from "@/components/auth/auth-provider";
 import { formatVND } from "@/lib/format";
@@ -11,7 +11,25 @@ import { SITE } from "@/lib/site";
 import { ProductThumb } from "@/components/store/product-thumb";
 
 const inputCls =
-  "mt-1.5 h-12 w-full rounded-xl border bg-background px-4 text-sm outline-none transition focus:border-brand focus:ring-4 focus:ring-brand/10";
+  "mt-1.5 h-12 w-full rounded-xl border bg-background px-4 text-sm outline-none focus:border-brand focus:ring-4 focus:ring-brand/10";
+
+interface CouponState {
+  status: "idle" | "checking" | "valid" | "invalid";
+  code: string;
+  discountAmount: number;
+  finalTotal: number | null;
+  cappedByBasePrice: boolean;
+  error: string | null;
+}
+
+const EMPTY_COUPON: CouponState = {
+  status: "idle",
+  code: "",
+  discountAmount: 0,
+  finalTotal: null,
+  cappedByBasePrice: false,
+  error: null,
+};
 
 export function CheckoutClient() {
   const router = useRouter();
@@ -21,11 +39,77 @@ export function CheckoutClient() {
   const [nameInput, setNameInput] = useState<string | null>(null);
   const [emailInput, setEmailInput] = useState<string | null>(null);
   const [phone, setPhone] = useState("");
+  const [couponInput, setCouponInput] = useState("");
+  const [couponState, setCouponState] = useState<CouponState>(EMPTY_COUPON);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const name = nameInput ?? profile?.full_name ?? "";
   const email = emailInput ?? user?.email ?? "";
+
+  const itemsPayload = useMemo(
+    () => lines.map((l) => ({ variantId: l.variantId, quantity: l.quantity })),
+    [lines],
+  );
+
+  // Auto-validate coupon as soon as user enters 5 characters (no button click needed)
+  useEffect(() => {
+    const clean = couponInput.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (clean.length < 5) return;
+
+    const ctrl = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setCouponState((prev) => ({ ...prev, status: "checking", code: clean, error: null }));
+      try {
+        const res = await fetch("/api/coupons/validate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code: clean, email, items: itemsPayload }),
+          signal: ctrl.signal,
+        });
+        const data = (await res.json()) as {
+          valid?: boolean;
+          code?: string;
+          discount_amount?: number;
+          final_total?: number;
+          capped_by_base_price?: boolean;
+          error?: string;
+        };
+        if (data.valid && data.code) {
+          setCouponState({
+            status: "valid",
+            code: data.code,
+            discountAmount: Number(data.discount_amount) || 0,
+            finalTotal: typeof data.final_total === "number" ? data.final_total : null,
+            cappedByBasePrice: Boolean(data.capped_by_base_price),
+            error: null,
+          });
+        } else {
+          setCouponState({
+            status: "invalid",
+            code: clean,
+            discountAmount: 0,
+            finalTotal: null,
+            cappedByBasePrice: false,
+            error: data.error ?? "Mã giảm giá không hợp lệ.",
+          });
+        }
+      } catch {
+        /* aborted or transient network error */
+      }
+    }, 200);
+
+    return () => {
+      window.clearTimeout(timer);
+      ctrl.abort();
+    };
+  }, [couponInput, email, itemsPayload]);
+
+  const appliedDiscount = couponState.status === "valid" ? couponState.discountAmount : 0;
+  const payableTotal =
+    couponState.status === "valid" && couponState.finalTotal !== null
+      ? couponState.finalTotal
+      : Math.max(0, total - appliedDiscount);
 
   if (lines.length === 0) {
     return (
@@ -37,7 +121,7 @@ export function CheckoutClient() {
         <p className="mt-2 text-sm text-muted-foreground">Hãy chọn sản phẩm trước khi tiến hành thanh toán.</p>
         <Link
           href="/"
-          className="mt-6 inline-flex items-center gap-2 rounded-xl bg-brand px-6 py-3 text-sm font-semibold text-brand-foreground shadow-card transition hover:opacity-90"
+          className="mt-6 inline-flex items-center gap-2 rounded-xl bg-brand px-6 py-3 text-sm font-semibold text-brand-foreground shadow-card transition-opacity duration-150 hover:opacity-90"
         >
           <ArrowLeft className="size-4" /> Quay lại trang chủ
         </Link>
@@ -57,7 +141,8 @@ export function CheckoutClient() {
           customer_name: name,
           customer_email: email,
           customer_phone: phone,
-          items: lines.map((l) => ({ variantId: l.variantId, quantity: l.quantity })),
+          coupon_code: couponState.status === "valid" ? couponState.code : undefined,
+          items: itemsPayload,
         }),
       });
       const data = (await res.json()) as { ticket_code?: string; payUrl?: string | null; error?: string };
@@ -145,10 +230,10 @@ export function CheckoutClient() {
           <button
             type="submit"
             disabled={submitting}
-            className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand font-semibold text-brand-foreground shadow-card transition hover:opacity-90 disabled:opacity-60"
+            className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand font-semibold text-brand-foreground shadow-card transition-opacity duration-150 hover:opacity-90 disabled:opacity-60"
           >
             {submitting && <Loader2 className="size-4 animate-spin" />}
-            Xác nhận đặt hàng — {formatVND(total)}
+            Xác nhận đặt hàng — {formatVND(payableTotal)}
           </button>
         </form>
 
@@ -182,14 +267,72 @@ export function CheckoutClient() {
             ))}
           </ul>
 
+          {/* Auto-apply coupon input (no button click needed) */}
+          <div className="space-y-1.5 border-t pt-4">
+            <label className="block text-xs font-semibold text-foreground" htmlFor="checkout-coupon">
+              Mã giảm giá <span className="font-normal text-muted-foreground">(nếu có — nhập đủ 5 ký tự tự động giảm)</span>
+            </label>
+            <div className="relative">
+              <Tag className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+              <input
+                id="checkout-coupon"
+                value={couponInput}
+                maxLength={5}
+                onChange={(e) => {
+                  const next = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+                  setCouponInput(next);
+                  if (next.length < 5) setCouponState(EMPTY_COUPON);
+                }}
+                placeholder="VD: A7K9P"
+                autoComplete="off"
+                className="h-11 w-full rounded-xl border bg-background pl-10 pr-10 font-mono text-sm font-bold uppercase tracking-widest outline-none focus:border-brand focus:ring-4 focus:ring-brand/10"
+              />
+              {couponState.status === "checking" && (
+                <Loader2 className="absolute right-3.5 top-1/2 size-4 -translate-y-1/2 animate-spin text-muted-foreground" aria-hidden />
+              )}
+              {couponInput && couponState.status !== "checking" && (
+                <button
+                  type="button"
+                  aria-label="Xóa mã giảm giá"
+                  onClick={() => {
+                    setCouponInput("");
+                    setCouponState(EMPTY_COUPON);
+                  }}
+                  className="absolute right-2.5 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  <X className="size-3.5" aria-hidden />
+                </button>
+              )}
+            </div>
+
+            {couponState.status === "valid" && (
+              <p className="text-xs font-medium text-success">
+                ✓ Đã áp dụng mã <strong className="font-mono">{couponState.code}</strong> — giảm{" "}
+                <strong className="tabular-nums">{formatVND(appliedDiscount)}</strong>
+                {couponState.cappedByBasePrice && " (đã áp mức giảm tối đa về giá gốc)"}
+              </p>
+            )}
+            {couponState.status === "invalid" && couponState.error && (
+              <p role="alert" className="text-xs font-medium text-hot">
+                {couponState.error}
+              </p>
+            )}
+          </div>
+
           <div className="space-y-2 border-t pt-4">
             <div className="flex justify-between text-sm text-muted-foreground">
               <span>Tạm tính</span>
               <span className="tabular-nums">{formatVND(total)}</span>
             </div>
+            {appliedDiscount > 0 && (
+              <div className="flex justify-between text-sm font-medium text-success">
+                <span>Giảm giá ({couponState.code})</span>
+                <span className="tabular-nums">- {formatVND(appliedDiscount)}</span>
+              </div>
+            )}
             <div className="flex justify-between text-lg font-extrabold">
               <span>Tổng thanh toán</span>
-              <span className="text-brand tabular-nums">{formatVND(total)}</span>
+              <span className="text-brand tabular-nums">{formatVND(payableTotal)}</span>
             </div>
           </div>
 

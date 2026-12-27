@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ArrowUpRight, CheckCircle2, Clock, Coins, Loader2, Percent, Save, Wallet } from "lucide-react";
 import { formatVND } from "@/lib/format";
 import { ORDER_STATUS_META, type OrderStatus } from "@/types/order";
+import { CouponManager } from "@/components/admin/coupon-manager";
 
 interface PartnerData {
   partner: {
@@ -499,6 +500,9 @@ export default function PartnerPortalPage() {
           </div>
         )}
       </div>
+
+      {/* Partner Coupons */}
+      <CouponManager endpoint="/api/partner/coupons" mode="partner" />
 
       {/* Payout History */}
       <div className="rounded-3xl border bg-card p-6 shadow-card">

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireRole, writeAuditLog } from "@/lib/auth/rbac";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { recordCouponRedemption } from "@/lib/db/coupons";
 import type { OrderStatus } from "@/types/order";
 
 export async function GET(req: Request) {
@@ -60,6 +61,10 @@ export async function PATCH(req: Request) {
   const admin = createAdminClient();
   const { error } = await admin.from("orders").update(update).eq("id", body.id);
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+
+  if (body.status === "paid_processing" || body.status === "completed") {
+    await recordCouponRedemption(body.id).catch(() => {});
+  }
 
   await writeAuditLog({
     actorId: auth.actor.id,

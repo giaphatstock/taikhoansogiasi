@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { FileText, Handshake, Image as ImageIcon, LayoutDashboard, Package, ReceiptText, Settings, Shield, Store } from "lucide-react";
+import { FileText, Handshake, Image as ImageIcon, LayoutDashboard, Package, ReceiptText, Settings, Shield, Store, TicketPercent } from "lucide-react";
 import type { Role } from "@/components/auth/auth-provider";
 
 const navItems = [
   { href: "/admin", label: "Tổng quan", icon: LayoutDashboard, roles: ["super_admin", "admin", "staff"] as Role[] },
   { href: "/admin/don-hang", label: "Ticket Đơn hàng", icon: ReceiptText, roles: ["super_admin", "admin", "staff"] as Role[] },
   { href: "/admin/san-pham", label: "Sản phẩm & Giá", icon: Package, roles: ["super_admin", "admin", "staff"] as Role[] },
+  { href: "/admin/ma-giam-gia", label: "Mã giảm giá", icon: TicketPercent, roles: ["super_admin", "admin"] as Role[] },
   { href: "/admin/banner", label: "Banner trang chủ", icon: ImageIcon, roles: ["super_admin", "admin"] as Role[] },
   { href: "/admin/bao-gia", label: "Báo giá & Hóa đơn", icon: FileText, roles: ["super_admin", "admin", "staff"] as Role[] },
   { href: "/admin/doi-tac", label: "Đối tác & Rút tiền", icon: Handshake, roles: ["super_admin", "admin"] as Role[] },

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { writeAuditLog } from "@/lib/auth/rbac";
 import { notifyOrderPaidTelegram } from "@/lib/telegram/notify";
+import { recordCouponRedemption } from "@/lib/db/coupons";
 import { extractTicketCandidates, safeEqual } from "@/lib/pay2s";
 import { formatVND } from "@/lib/format";
 
@@ -105,6 +106,8 @@ export async function POST(req: Request) {
   if (!updated) {
     return NextResponse.json({ success: true, duplicate: true });
   }
+
+  await recordCouponRedemption(order.id).catch(() => {});
 
   await writeAuditLog({
     actorId: "sepay_webhook",
