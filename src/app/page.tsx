@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Flame } from "lucide-react";
 import { maxDiscount } from "@/lib/catalog";
 import { fetchCategories, fetchProducts } from "@/lib/db/catalog";
+import { fetchHeroSlides } from "@/lib/db/hero";
 import { HeroSlider } from "@/components/store/hero-slider";
 import { TrustBadges } from "@/components/store/trust-badges";
 import { FlashSale, ProductGrid, SectionHeading } from "@/components/store/sections";
@@ -10,7 +11,11 @@ import { CategoryIcon } from "@/components/store/category-icon";
 export const revalidate = 60;
 
 export default async function HomePage() {
-  const [cats, allProducts] = await Promise.all([fetchCategories(), fetchProducts()]);
+  const [cats, allProducts, heroSlides] = await Promise.all([
+    fetchCategories(),
+    fetchProducts(),
+    fetchHeroSlides(),
+  ]);
   const featured = allProducts.filter((p) => p.is_featured);
   const flash = [...allProducts].sort((a, b) => maxDiscount(b) - maxDiscount(a)).slice(0, 8);
 
@@ -20,7 +25,7 @@ export default async function HomePage() {
       <div aria-hidden="true" className="storefront-hero-backdrop pointer-events-none absolute inset-x-0 top-0 h-[540px]" />
 
       <div className="relative mx-auto max-w-7xl space-y-12 px-4 py-6 lg:px-6">
-        <HeroSlider products={allProducts} />
+        <HeroSlider products={allProducts} slides={heroSlides} />
         <TrustBadges />
 
         <section aria-label="Danh mục nhanh">
