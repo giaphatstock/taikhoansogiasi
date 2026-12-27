@@ -1,0 +1,415 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import { ArrowUpRight, CheckCircle2, Clock, Coins, Loader2, Percent, Save, Wallet } from "lucide-react";
+import { formatVND } from "@/lib/format";
+import { ORDER_STATUS_META, type OrderStatus } from "@/types/order";
+
+interface PartnerData {
+  partner: {
+    id: string;
+    slug: string;
+    brand_name: string;
+    zalo_phone: string | null;
+    zalo_url: string | null;
+    markup_percent: number;
+  };
+  balance: {
+    earned: number;
+    pendingPayout: number;
+    paidOut: number;
+    available: number;
+  };
+  orders: {
+    id: string;
+    ticket_code: string;
+    customer_name: string;
+    customer_email: string;
+    base_amount: number;
+    total_amount: number;
+    commission_amount: number;
+    status: OrderStatus;
+    created_at: string;
+  }[];
+  payouts: {
+    id: string;
+    request_code: string;
+    amount: number;
+    bank_name: string;
+    account_no: string;
+    account_name: string;
+    status: "pending" | "approved" | "rejected";
+    admin_note: string | null;
+    created_at: string;
+  }[];
+}
+
+const payoutMeta = {
+  pending: { label: "Chờ duyệt chuyển", cls: "bg-amber-100 text-amber-800" },
+  approved: { label: "Đã chuyển tiền", cls: "bg-emerald-100 text-emerald-800" },
+  rejected: { label: "Từ chối (Đã hoàn)", cls: "bg-rose-100 text-rose-800" },
+};
+
+function previewPrice(base: number, pct: number): number {
+  if (pct <= 0) return base;
+  return Math.round((base * (1 + pct / 100)) / 1000) * 1000;
+}
+
+export default function PartnerPortalPage() {
+  const [data, setData] = useState<PartnerData | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [markup, setMarkup] = useState(0);
+  const [brandName, setBrandName] = useState("");
+  const [zaloPhone, setZaloPhone] = useState("");
+  const [savingMarkup, setSavingMarkup] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+
+  // Withdrawal form
+  const [amount, setAmount] = useState("");
+  const [bankName, setBankName] = useState("");
+  const [accountNo, setAccountNo] = useState("");
+  const [accountName, setAccountName] = useState("");
+  const [note, setNote] = useState("");
+  const [submittingPayout, setSubmittingPayout] = useState(false);
+  const [payoutMsg, setPayoutMsg] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    const res = await fetch("/api/partner/me");
+    const json = (await res.json()) as PartnerData & { error?: string };
+    if (!res.ok) {
+      setError(json.error ?? "Không thể tải dữ liệu đối tác.");
+      return;
+    }
+    setData(json);
+    setMarkup(json.partner.markup_percent);
+    setBrandName(json.partner.brand_name);
+    setZaloPhone(json.partner.zalo_phone ?? "");
+  }, []);
+
+  useEffect(() => {
+    const t = setTimeout(() => void load(), 0);
+    return () => clearTimeout(t);
+  }, [load]);
+
+  async function saveMarkup(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingMarkup(true);
+    setMsg(null);
+    const res = await fetch("/api/partner/me", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        markup_percent: markup,
+        brand_name: brandName,
+        zalo_phone: zaloPhone,
+        zalo_url: zaloPhone ? `https://zalo.me/${zaloPhone.replace(/\s+/g, "")}` : "",
+      }),
+    });
+    const d = (await res.json()) as { ok?: boolean; error?: string };
+    setSavingMarkup(false);
+    if (res.ok) {
+      setMsg(`Đã cập nhật mức lợi nhuận +${markup}%! Giá toàn bộ sản phẩm trên cửa hàng đã tự động cập nhật.`);
+      await load();
+    } else {
+      setMsg(d.error ?? "Lỗi lưu cấu hình.");
+    }
+  }
+
+  async function requestPayout(e: React.FormEvent) {
+    e.preventDefault();
+    setSubmittingPayout(true);
+    setPayoutMsg(null);
+    const res = await fetch("/api/partner/payouts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        amount: Number(amount),
+        bank_name: bankName,
+        account_no: accountNo,
+        account_name: accountName,
+        note,
+      }),
+    });
+    const d = (await res.json()) as { payout?: { request_code: string }; error?: string };
+    setSubmittingPayout(false);
+    if (res.ok && d.payout) {
+      setPayoutMsg(`Đã gửi yêu cầu rút tiền ${d.payout.request_code}! Admin đã nhận thông báo trên Telegram và sẽ chuyển khoản sớm.`);
+      setAmount("");
+      setNote("");
+      await load();
+    } else {
+      setPayoutMsg(d.error ?? "Không thể gửi yêu cầu rút tiền.");
+    }
+  }
+
+  if (error) {
+    return (
+      <div className="mx-auto max-w-lg px-4 py-16 text-center">
+        <div className="rounded-3xl border bg-card p-8 shadow-card">
+          <h1 className="text-xl font-extrabold">Kênh Đối tác</h1>
+          <p className="mt-2 text-sm text-muted-foreground">{error}</p>
+          <div className="mt-6 flex justify-center gap-3">
+            <Link href="/dang-nhap?next=/doi-tac" className="rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-brand-foreground">
+              Đăng nhập
+            </Link>
+            <Link href="/" className="rounded-xl border px-5 py-2.5 text-sm font-semibold">
+              Về trang chủ
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!data) {
+    return (
+      <div className="mx-auto max-w-6xl space-y-5 px-4 py-8">
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="skeleton h-28 rounded-2xl" />
+          ))}
+        </div>
+        <div className="skeleton h-64 rounded-3xl" />
+      </div>
+    );
+  }
+
+  const sampleBase = 200000;
+  const sampleSell = previewPrice(sampleBase, markup);
+  const sampleProfit = sampleSell - sampleBase;
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-8 px-4 py-8 lg:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <span className="rounded-full bg-brand-soft px-3 py-1 text-xs font-bold text-brand">ĐỐI TÁC: {data.partner.slug}</span>
+          <h1 className="mt-2 text-2xl font-extrabold tracking-tight sm:text-3xl">{data.partner.brand_name}</h1>
+          <p className="text-sm text-muted-foreground">Tự chỉnh % lợi nhuận bán hàng, theo dõi số dư tiếp thị và rút hoa hồng.</p>
+        </div>
+        <Link href="/" className="inline-flex items-center gap-1.5 rounded-xl border bg-card px-4 py-2.5 text-sm font-semibold hover:bg-muted">
+          Xem cửa hàng <ArrowUpRight className="size-4" />
+        </Link>
+      </div>
+
+      {/* Balance KPIs */}
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <div className="rounded-2xl border-2 border-brand/30 bg-brand-soft/60 p-5 shadow-card">
+          <Wallet className="size-5 text-brand" />
+          <p className="mt-3 text-xs font-semibold text-muted-foreground">Số dư tiếp thị khả dụng</p>
+          <p className="mt-1 text-2xl font-extrabold text-brand tabular-nums">{formatVND(data.balance.available)}</p>
+        </div>
+        <div className="rounded-2xl border bg-card p-5 shadow-card">
+          <Coins className="size-5 text-emerald-600" />
+          <p className="mt-3 text-xs font-semibold text-muted-foreground">Tổng hoa hồng đã kiếm</p>
+          <p className="mt-1 text-2xl font-extrabold tabular-nums">{formatVND(data.balance.earned)}</p>
+        </div>
+        <div className="rounded-2xl border bg-card p-5 shadow-card">
+          <Clock className="size-5 text-amber-600" />
+          <p className="mt-3 text-xs font-semibold text-muted-foreground">Đang chờ duyệt rút</p>
+          <p className="mt-1 text-2xl font-extrabold tabular-nums">{formatVND(data.balance.pendingPayout)}</p>
+        </div>
+        <div className="rounded-2xl border bg-card p-5 shadow-card">
+          <CheckCircle2 className="size-5 text-blue-600" />
+          <p className="mt-3 text-xs font-semibold text-muted-foreground">Tổng đã rút về ngân hàng</p>
+          <p className="mt-1 text-2xl font-extrabold tabular-nums">{formatVND(data.balance.paidOut)}</p>
+        </div>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        {/* Markup slider 0 - 100% */}
+        <form onSubmit={saveMarkup} className="space-y-5 rounded-3xl border bg-card p-6 shadow-card">
+          <div className="flex items-center justify-between">
+            <h2 className="flex items-center gap-2 text-lg font-bold">
+              <Percent className="size-5 text-brand" /> Chỉnh % Lợi nhuận (0% – 100%)
+            </h2>
+            <span className="rounded-full bg-brand px-3.5 py-1 text-sm font-extrabold text-brand-foreground tabular-nums">
+              +{markup}%
+            </span>
+          </div>
+
+          <div className="space-y-3 rounded-2xl bg-muted/40 p-4">
+            <input
+              type="range"
+              min={0}
+              max={100}
+              step={1}
+              value={markup}
+              onChange={(e) => setMarkup(Number(e.target.value))}
+              className="h-2.5 w-full cursor-pointer accent-brand"
+            />
+            <div className="flex justify-between text-xs font-medium text-muted-foreground">
+              <span>0% (Bằng giá gốc)</span>
+              <span>25%</span>
+              <span>50%</span>
+              <span>75%</span>
+              <span>100% (x2 giá)</span>
+            </div>
+            <div className="mt-3 grid grid-cols-3 gap-2 rounded-xl border bg-card p-3 text-center text-xs">
+              <div>
+                <p className="text-muted-foreground">Ví dụ giá gốc</p>
+                <p className="mt-0.5 font-bold tabular-nums">{formatVND(sampleBase)}</p>
+              </div>
+              <div>
+                <p className="text-muted-foreground">Giá khách mua</p>
+                <p className="mt-0.5 font-extrabold text-brand tabular-nums">{formatVND(sampleSell)}</p>
+              </div>
+              <div>
+                <p className="text-muted-foreground">Hoa hồng bạn nhận</p>
+                <p className="mt-0.5 font-extrabold text-emerald-600 tabular-nums">+{formatVND(sampleProfit)}</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="text-xs font-semibold">
+              Tên cửa hàng hiển thị
+              <input value={brandName} onChange={(e) => setBrandName(e.target.value)} className="mt-1 h-10 w-full rounded-xl border px-3 text-sm" />
+            </label>
+            <label className="text-xs font-semibold">
+              Zalo hỗ trợ của bạn (tùy chọn)
+              <input value={zaloPhone} onChange={(e) => setZaloPhone(e.target.value)} placeholder="09xxxxxxxx" className="mt-1 h-10 w-full rounded-xl border px-3 text-sm" />
+            </label>
+          </div>
+
+          {msg && <p className="rounded-xl bg-brand-soft px-3.5 py-2.5 text-xs font-medium text-brand">{msg}</p>}
+
+          <button
+            type="submit"
+            disabled={savingMarkup}
+            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand font-semibold text-brand-foreground shadow-card hover:opacity-90 disabled:opacity-60"
+          >
+            {savingMarkup ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />} Lưu mức lợi nhuận &amp; áp dụng ngay
+          </button>
+        </form>
+
+        {/* Withdrawal Request Form */}
+        <form onSubmit={requestPayout} className="space-y-4 rounded-3xl border bg-card p-6 shadow-card">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-bold">Yêu cầu rút hoa hồng</h2>
+            <button
+              type="button"
+              onClick={() => setAmount(String(data.balance.available))}
+              className="text-xs font-semibold text-brand hover:underline"
+            >
+              Rút tất cả ({formatVND(data.balance.available)})
+            </button>
+          </div>
+
+          <label className="block text-xs font-semibold">
+            Số tiền muốn rút (VND, tối thiểu 10.000đ) *
+            <input
+              type="number"
+              required
+              min={10000}
+              max={data.balance.available}
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              placeholder="VD: 100000"
+              className="mt-1 h-10 w-full rounded-xl border px-3 text-sm font-bold"
+            />
+          </label>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="text-xs font-semibold">
+              Ngân hàng nhận *
+              <input required value={bankName} onChange={(e) => setBankName(e.target.value)} placeholder="Techcombank / MB / VCB..." className="mt-1 h-10 w-full rounded-xl border px-3 text-sm" />
+            </label>
+            <label className="text-xs font-semibold">
+              Số tài khoản *
+              <input required value={accountNo} onChange={(e) => setAccountNo(e.target.value)} placeholder="1903..." className="mt-1 h-10 w-full rounded-xl border px-3 font-mono text-sm" />
+            </label>
+          </div>
+
+          <label className="block text-xs font-semibold">
+            Tên chủ tài khoản *
+            <input required value={accountName} onChange={(e) => setAccountName(e.target.value)} placeholder="NGUYEN VAN A" className="mt-1 h-10 w-full rounded-xl border px-3 text-sm uppercase" />
+          </label>
+
+          <label className="block text-xs font-semibold">
+            Ghi chú (tùy chọn)
+            <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Zalo liên hệ nếu cần..." className="mt-1 h-10 w-full rounded-xl border px-3 text-sm" />
+          </label>
+
+          {payoutMsg && <p className="rounded-xl bg-brand-soft px-3.5 py-2.5 text-xs font-medium text-brand">{payoutMsg}</p>}
+
+          <button
+            type="submit"
+            disabled={submittingPayout || data.balance.available < 10000}
+            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 font-semibold text-white shadow-card hover:bg-emerald-700 disabled:opacity-50"
+          >
+            {submittingPayout && <Loader2 className="size-4 animate-spin" />} Gửi yêu cầu rút tiền
+          </button>
+        </form>
+      </div>
+
+      {/* Orders Table */}
+      <div className="rounded-3xl border bg-card p-6 shadow-card">
+        <h2 className="mb-4 text-lg font-bold">Đơn hàng phát sinh từ cửa hàng của bạn ({data.orders.length})</h2>
+        {data.orders.length === 0 ? (
+          <p className="py-6 text-center text-sm text-muted-foreground">Chưa có đơn hàng nào.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr className="border-b text-xs text-muted-foreground">
+                  <th className="py-2 pr-3">Mã Ticket</th>
+                  <th className="py-2 pr-3">Khách hàng</th>
+                  <th className="py-2 pr-3 text-right">Giá gốc</th>
+                  <th className="py-2 pr-3 text-right">Giá bán</th>
+                  <th className="py-2 pr-3 text-right">Hoa hồng</th>
+                  <th className="py-2 text-right">Trạng thái</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {data.orders.map((o) => (
+                  <tr key={o.id}>
+                    <td className="py-3 pr-3 font-mono text-xs font-bold text-brand">{o.ticket_code}</td>
+                    <td className="py-3 pr-3">
+                      <p className="font-medium">{o.customer_name}</p>
+                      <p className="text-xs text-muted-foreground">{new Date(o.created_at).toLocaleString("vi-VN")}</p>
+                    </td>
+                    <td className="py-3 pr-3 text-right tabular-nums text-muted-foreground">{formatVND(o.base_amount)}</td>
+                    <td className="py-3 pr-3 text-right font-semibold tabular-nums">{formatVND(o.total_amount)}</td>
+                    <td className="py-3 pr-3 text-right font-extrabold text-emerald-600 tabular-nums">+{formatVND(o.commission_amount)}</td>
+                    <td className="py-3 text-right">
+                      <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-bold ${ORDER_STATUS_META[o.status].cls}`}>
+                        {ORDER_STATUS_META[o.status].label}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Payout History */}
+      <div className="rounded-3xl border bg-card p-6 shadow-card">
+        <h2 className="mb-4 text-lg font-bold">Lịch sử yêu cầu rút tiền</h2>
+        {data.payouts.length === 0 ? (
+          <p className="py-6 text-center text-sm text-muted-foreground">Chưa có yêu cầu rút tiền nào.</p>
+        ) : (
+          <div className="space-y-3">
+            {data.payouts.map((p) => (
+              <div key={p.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4">
+                <div>
+                  <p className="font-mono text-xs font-bold text-brand">{p.request_code}</p>
+                  <p className="text-sm font-semibold">
+                    {p.bank_name} — <span className="font-mono">{p.account_no}</span> ({p.account_name})
+                  </p>
+                  <p className="text-xs text-muted-foreground">{new Date(p.created_at).toLocaleString("vi-VN")}</p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="text-base font-extrabold tabular-nums">{formatVND(p.amount)}</span>
+                  <span className={`rounded-full px-3 py-1 text-xs font-bold ${payoutMeta[p.status].cls}`}>{payoutMeta[p.status].label}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

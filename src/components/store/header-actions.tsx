@@ -57,6 +57,9 @@ function AccountMenu() {
               <LayoutDashboard className="size-4" /> Quản trị
             </Link>
           )}
+          <Link href="/doi-tac" onClick={() => setOpen(false)} className="flex items-center gap-2 px-4 py-2.5 text-sm transition hover:bg-brand-soft">
+            <LayoutDashboard className="size-4 text-brand" /> Kênh Đối tác
+          </Link>
           <Link href="/tra-cuu" onClick={() => setOpen(false)} className="flex items-center gap-2 px-4 py-2.5 text-sm transition hover:bg-brand-soft">
             <PackageSearch className="size-4" /> Đơn hàng của tôi
           </Link>

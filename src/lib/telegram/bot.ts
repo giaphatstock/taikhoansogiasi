@@ -308,6 +308,35 @@ export function createTelegramBot(): Bot {
       return;
     }
 
+    // Payout approve / reject actions
+    if (data.startsWith("payout:")) {
+      const [, action, payoutId] = data.split(":");
+      const newStatus = action === "approve" ? "approved" : "rejected";
+      const admin = createAdminClient();
+      const { data: updated } = await admin
+        .from("payout_requests")
+        .update({ status: newStatus, processed_at: new Date().toISOString() })
+        .eq("id", payoutId)
+        .select("request_code, amount")
+        .maybeSingle();
+
+      await writeAuditLog({
+        actorId,
+        source: "telegram",
+        action: `payout.${newStatus}`,
+        details: { payoutId, newStatus },
+      });
+
+      const label = newStatus === "approved" ? "✅ ĐÃ DUYỆT CHUYỂN TIỀN" : "❌ ĐÃ TỪ CHỐI (HOÀN SỐ DƯ)";
+      await ctx.answerCallbackQuery({ text: label });
+      await ctx.editMessageReplyMarkup({ reply_markup: undefined });
+      await ctx.reply(
+        `${label} cho lệnh rút <b>${updated?.request_code ?? payoutId}</b> (${formatVND(Number(updated?.amount ?? 0))})`,
+        { parse_mode: "HTML" },
+      );
+      return;
+    }
+
     // Order actions
     if (data.startsWith("order:")) {
       const [, action, orderId] = data.split(":");

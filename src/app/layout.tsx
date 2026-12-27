@@ -8,6 +8,7 @@ import { CartDrawer } from "@/components/cart/cart-drawer";
 import { Header } from "@/components/store/header";
 import { Footer } from "@/components/store/footer";
 import { TopLoader } from "@/components/store/top-loader";
+import { getActivePartner } from "@/lib/partner";
 
 const beVietnam = Be_Vietnam_Pro({
   variable: "--font-be-vietnam",
@@ -16,14 +17,18 @@ const beVietnam = Be_Vietnam_Pro({
   display: "swap",
 });
 
-export const metadata: Metadata = {
-  title: {
-    default: "HỆ THỐNG TÀI KHOẢN SỐ GIÁ SỈ – ChatGPT, Gemini, Netflix giá tận gốc",
-    template: "%s | HỆ THỐNG TÀI KHOẢN SỐ GIÁ SỈ",
-  },
-  description:
-    "Mua tài khoản số, phần mềm bản quyền, AI & giải trí giá sỉ: ChatGPT, Gemini, Netflix Premium... Giao nhanh trong 24h, bảo hành uy tín.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const partner = await getActivePartner();
+  const brand = partner?.brand_name || "HỆ THỐNG TÀI KHOẢN SỐ GIÁ SỈ";
+  return {
+    title: {
+      default: `${brand} – ChatGPT, Gemini, Netflix uy tín`,
+      template: `%s | ${brand}`,
+    },
+    description:
+      "Mua tài khoản số, phần mềm bản quyền, AI & giải trí: ChatGPT, Gemini, Netflix Premium... Giao nhanh trong 24h, bảo hành uy tín.",
+  };
+}
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (

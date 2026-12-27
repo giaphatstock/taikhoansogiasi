@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { generateCode } from "@/lib/vietqr";
 import { createPay2SGatewayOrder, loadPay2SAndBankConfig } from "@/lib/pay2s";
+import { applyMarkup, getActivePartner } from "@/lib/partner";
 
 interface CreateOrderBody {
   customer_name?: string;
@@ -80,6 +81,7 @@ export async function POST(req: Request) {
     products: { id: string; name: string; is_active: boolean } | null;
   }
 
+  const partner = await getActivePartner();
   const byId = new Map((variants as unknown as DbVariant[]).map((v) => [v.id, v]));
   const orderItems: {
     product_id: string;
@@ -89,6 +91,7 @@ export async function POST(req: Request) {
     unit_price: number;
     quantity: number;
   }[] = [];
+  let baseAmount = 0;
 
   for (const reqItem of rawItems) {
     const v = byId.get(reqItem.variantId);
@@ -99,17 +102,21 @@ export async function POST(req: Request) {
     if (v.stock_status === "out_of_stock") {
       return NextResponse.json({ error: `Gói "${v.products.name} - ${v.name}" đã tạm hết hàng.` }, { status: 400 });
     }
+    const basePrice = Number(v.sale_price);
+    const sellingPrice = partner && partner.markup_percent > 0 ? applyMarkup(basePrice, partner.markup_percent) : basePrice;
+    baseAmount += basePrice * qty;
     orderItems.push({
       product_id: v.product_id,
       variant_id: v.id,
       product_name_snapshot: v.products.name,
       variant_name_snapshot: v.name,
-      unit_price: Number(v.sale_price),
+      unit_price: sellingPrice,
       quantity: qty,
     });
   }
 
   const totalAmount = orderItems.reduce((sum, i) => sum + i.unit_price * i.quantity, 0);
+  const commissionAmount = partner ? Math.max(0, totalAmount - baseAmount) : 0;
 
   // Retry ticket_code generation up to 3 times on unique collision
   let createdOrder: { id: string; ticket_code: string } | null = null;
@@ -124,6 +131,9 @@ export async function POST(req: Request) {
         customer_email: email,
         customer_phone: phone,
         total_amount: totalAmount,
+        base_amount: baseAmount,
+        commission_amount: commissionAmount,
+        partner_id: partner?.id ?? null,
         status: "pending_payment",
         payment_method: "vietqr",
       })

@@ -70,7 +70,9 @@ export async function POST(req: Request) {
 
   const { data: order } = await admin
     .from("orders")
-    .select("id, ticket_code, customer_name, customer_email, customer_phone, total_amount, status, order_items(*)")
+    .select(
+      "id, ticket_code, customer_name, customer_email, customer_phone, total_amount, commission_amount, partner_id, status, partners(brand_name), order_items(*)",
+    )
     .in("ticket_code", candidates)
     .eq("status", "pending_payment")
     .maybeSingle();
@@ -111,6 +113,8 @@ export async function POST(req: Request) {
     details: { ticket_code: order.ticket_code, amount, txRef, gateway: tx.gateway, sepayId: tx.id },
   });
 
+  const partnerName = (order.partners as unknown as { brand_name?: string } | null)?.brand_name ?? null;
+
   await notifyOrderPaidTelegram({
     id: order.id,
     ticket_code: order.ticket_code,
@@ -119,6 +123,8 @@ export async function POST(req: Request) {
     customer_phone: order.customer_phone,
     total_amount: requiredAmount,
     status: "paid_processing",
+    partner_name: partnerName,
+    commission_amount: Number(order.commission_amount ?? 0),
     items: (order.order_items ?? []).map((i) => ({
       product_name_snapshot: i.product_name_snapshot,
       variant_name_snapshot: i.variant_name_snapshot,
