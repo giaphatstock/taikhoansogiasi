@@ -11,7 +11,7 @@ import {
   getProductsByCategory as seedProductsByCategory,
 } from "@/lib/catalog";
 import { removeDiacritics } from "@/lib/format";
-import { applyMarkup, getActivePartner } from "@/lib/partner";
+import { applyMarkup, getActivePartner, getProductMarkup } from "@/lib/partner";
 import type { Category, Product, ProductVariant } from "@/types/catalog";
 
 interface RawProduct {
@@ -97,18 +97,22 @@ const getCachedProducts = unstable_cache(
 /** Per-request deduplicated + cross-request 60s cached categories. */
 export const fetchCategories = cache(async (): Promise<Category[]> => getCachedCategories());
 
-/** Per-request deduplicated + cross-request 60s cached products, with partner markup applied if active. */
+/** Per-request deduplicated + cross-request 60s cached products, with partner per-product/default markup applied. */
 export const fetchProducts = cache(async (): Promise<Product[]> => {
   const [raw, partner] = await Promise.all([getCachedProducts(), getActivePartner()]);
-  if (!partner || partner.markup_percent <= 0) return raw;
-  return raw.map((p) => ({
-    ...p,
-    variants: p.variants.map((v) => {
-      const sale = applyMarkup(v.sale_price, partner.markup_percent);
-      const orig = Math.max(sale, applyMarkup(v.original_price, partner.markup_percent));
-      return { ...v, sale_price: sale, original_price: orig };
-    }),
-  }));
+  if (!partner) return raw;
+  return raw.map((p) => {
+    const pct = getProductMarkup(partner, p.id);
+    if (pct <= 0) return p;
+    return {
+      ...p,
+      variants: p.variants.map((v) => {
+        const sale = applyMarkup(v.sale_price, pct);
+        const orig = Math.max(sale, applyMarkup(v.original_price, pct));
+        return { ...v, sale_price: sale, original_price: orig };
+      }),
+    };
+  });
 });
 
 export async function fetchCategoryBySlug(slug: string): Promise<Category | null> {

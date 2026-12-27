@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { generateCode } from "@/lib/vietqr";
 import { createPay2SGatewayOrder, loadPay2SAndBankConfig } from "@/lib/pay2s";
-import { applyMarkup, getActivePartner } from "@/lib/partner";
+import { applyMarkup, getActivePartner, getProductMarkup } from "@/lib/partner";
 
 interface CreateOrderBody {
   customer_name?: string;
@@ -103,7 +103,8 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: `Gói "${v.products.name} - ${v.name}" đã tạm hết hàng.` }, { status: 400 });
     }
     const basePrice = Number(v.sale_price);
-    const sellingPrice = partner && partner.markup_percent > 0 ? applyMarkup(basePrice, partner.markup_percent) : basePrice;
+    const pct = getProductMarkup(partner, v.product_id);
+    const sellingPrice = pct > 0 ? applyMarkup(basePrice, pct) : basePrice;
     baseAmount += basePrice * qty;
     orderItems.push({
       product_id: v.product_id,

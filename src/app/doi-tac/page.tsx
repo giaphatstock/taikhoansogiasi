@@ -14,6 +14,7 @@ interface PartnerData {
     zalo_phone: string | null;
     zalo_url: string | null;
     markup_percent: number;
+    product_markups: Record<string, number>;
   };
   balance: {
     earned: number;
@@ -21,6 +22,12 @@ interface PartnerData {
     paidOut: number;
     available: number;
   };
+  products: {
+    id: string;
+    name: string;
+    slug: string;
+    min_base_price: number;
+  }[];
   orders: {
     id: string;
     ticket_code: string;
@@ -60,6 +67,7 @@ export default function PartnerPortalPage() {
   const [data, setData] = useState<PartnerData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [markup, setMarkup] = useState(0);
+  const [productMarkups, setProductMarkups] = useState<Record<string, string>>({});
   const [brandName, setBrandName] = useState("");
   const [zaloPhone, setZaloPhone] = useState("");
   const [savingMarkup, setSavingMarkup] = useState(false);
@@ -83,6 +91,9 @@ export default function PartnerPortalPage() {
     }
     setData(json);
     setMarkup(json.partner.markup_percent);
+    setProductMarkups(
+      Object.fromEntries(Object.entries(json.partner.product_markups ?? {}).map(([k, v]) => [k, String(v)])),
+    );
     setBrandName(json.partner.brand_name);
     setZaloPhone(json.partner.zalo_phone ?? "");
   }, []);
@@ -96,11 +107,18 @@ export default function PartnerPortalPage() {
     e.preventDefault();
     setSavingMarkup(true);
     setMsg(null);
+    const parsedOverrides: Record<string, number> = {};
+    for (const [pid, raw] of Object.entries(productMarkups)) {
+      if (raw.trim() !== "" && !Number.isNaN(Number(raw))) {
+        parsedOverrides[pid] = Math.max(0, Math.min(100, Number(raw)));
+      }
+    }
     const res = await fetch("/api/partner/me", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         markup_percent: markup,
+        product_markups: parsedOverrides,
         brand_name: brandName,
         zalo_phone: zaloPhone,
         zalo_url: zaloPhone ? `https://zalo.me/${zaloPhone.replace(/\s+/g, "")}` : "",
@@ -341,6 +359,69 @@ export default function PartnerPortalPage() {
             {submittingPayout && <Loader2 className="size-4 animate-spin" />} Gửi yêu cầu rút tiền
           </button>
         </form>
+      </div>
+
+      {/* Per-product markup table */}
+      <div className="rounded-3xl border bg-card p-6 shadow-card">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-bold">Chỉnh % lợi nhuận riêng từng sản phẩm (0% – 100%)</h2>
+            <p className="text-xs text-muted-foreground">
+              Tên &amp; kho sản phẩm tự động đồng bộ từ hệ thống tổng. Để trống ô % sẽ dùng mức mặc định (+{markup}%).
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={savingMarkup}
+            onClick={(e) => void saveMarkup(e)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-brand-foreground shadow-card hover:opacity-90 disabled:opacity-60"
+          >
+            {savingMarkup ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />} Lưu bảng % sản phẩm
+          </button>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b text-xs text-muted-foreground">
+                <th className="py-2 pr-3">Sản phẩm (Sync)</th>
+                <th className="py-2 pr-3 text-right">Giá gốc (từ)</th>
+                <th className="py-2 pr-3 text-center">% Lợi nhuận (0–100)</th>
+                <th className="py-2 pr-3 text-right">Giá bán trên shop</th>
+                <th className="py-2 text-right">Lãi/đơn</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {(data.products ?? []).map((p) => {
+                const rawVal = productMarkups[p.id] ?? "";
+                const effPct = rawVal.trim() !== "" && !Number.isNaN(Number(rawVal)) ? Math.max(0, Math.min(100, Number(rawVal))) : markup;
+                const sell = previewPrice(p.min_base_price, effPct);
+                const profit = Math.max(0, sell - p.min_base_price);
+                return (
+                  <tr key={p.id}>
+                    <td className="py-2.5 pr-3 font-semibold">{p.name}</td>
+                    <td className="py-2.5 pr-3 text-right tabular-nums text-muted-foreground">{formatVND(p.min_base_price)}</td>
+                    <td className="py-2.5 pr-3 text-center">
+                      <div className="inline-flex items-center gap-1">
+                        <input
+                          type="number"
+                          min={0}
+                          max={100}
+                          placeholder={`${markup}`}
+                          value={rawVal}
+                          onChange={(e) => setProductMarkups({ ...productMarkups, [p.id]: e.target.value })}
+                          className="h-8 w-20 rounded-lg border bg-background px-2 text-center text-xs font-bold text-brand outline-none focus:border-brand"
+                        />
+                        <span className="text-xs text-muted-foreground">%</span>
+                      </div>
+                    </td>
+                    <td className="py-2.5 pr-3 text-right font-bold text-brand tabular-nums">{formatVND(sell)}</td>
+                    <td className="py-2.5 text-right font-bold text-emerald-600 tabular-nums">+{formatVND(profit)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       {/* Orders Table */}

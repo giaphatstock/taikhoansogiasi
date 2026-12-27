@@ -9,6 +9,7 @@ import { useAuth } from "@/components/auth/auth-provider";
 function AccountMenu() {
   const { user, profile, loading, signOut } = useAuth();
   const [open, setOpen] = useState(false);
+  const [isPartner, setIsPartner] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -16,6 +17,20 @@ function AccountMenu() {
     document.addEventListener("mousedown", onDown);
     return () => document.removeEventListener("mousedown", onDown);
   }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    fetch("/api/partner/check")
+      .then((r) => r.json())
+      .then((d: { isPartner?: boolean }) => {
+        if (active) setIsPartner(Boolean(d.isPartner));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [user]);
 
   if (loading) return <span className="skeleton ml-1 h-10 w-24 rounded-full" />;
 
@@ -57,9 +72,11 @@ function AccountMenu() {
               <LayoutDashboard className="size-4" /> Quản trị
             </Link>
           )}
-          <Link href="/doi-tac" onClick={() => setOpen(false)} className="flex items-center gap-2 px-4 py-2.5 text-sm transition hover:bg-brand-soft">
-            <LayoutDashboard className="size-4 text-brand" /> Kênh Đối tác
-          </Link>
+          {isPartner && (
+            <Link href="/doi-tac" onClick={() => setOpen(false)} className="flex items-center gap-2 px-4 py-2.5 text-sm transition hover:bg-brand-soft">
+              <LayoutDashboard className="size-4 text-brand" /> Kênh Đối tác
+            </Link>
+          )}
           <Link href="/tra-cuu" onClick={() => setOpen(false)} className="flex items-center gap-2 px-4 py-2.5 text-sm transition hover:bg-brand-soft">
             <PackageSearch className="size-4" /> Đơn hàng của tôi
           </Link>
