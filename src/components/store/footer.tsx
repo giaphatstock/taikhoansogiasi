@@ -15,8 +15,9 @@ export async function Footer() {
         <div className="lg:col-span-2">
           <p className="text-lg font-extrabold tracking-tight text-background">{brandName}</p>
           <p className="mt-3 max-w-md text-sm leading-6">
-            Nền tảng cung cấp tài khoản số, phần mềm bản quyền, AI &amp; giải trí giá sỉ. Giao nhanh trong vòng 24 giờ,
-            bảo hành rõ ràng, hỗ trợ tận tâm.
+            {partner
+              ? "Nền tảng cung cấp tài khoản số, phần mềm bản quyền, AI & giải trí uy tín. Giao nhanh trong vòng 24 giờ, bảo hành rõ ràng, hỗ trợ tận tâm."
+              : "Nền tảng cung cấp tài khoản số, phần mềm bản quyền, AI & giải trí giá sỉ. Giao nhanh trong vòng 24 giờ, bảo hành rõ ràng, hỗ trợ tận tâm."}
           </p>
           <a
             href={zaloUrl}

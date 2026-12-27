@@ -116,7 +116,8 @@ export async function POST(req: Request) {
   }
 
   const totalAmount = orderItems.reduce((sum, i) => sum + i.unit_price * i.quantity, 0);
-  const commissionAmount = partner ? Math.max(0, totalAmount - baseAmount) : 0;
+  const partnerId = partner?.id || null;
+  const commissionAmount = partnerId ? Math.max(0, totalAmount - baseAmount) : 0;
 
   // Retry ticket_code generation up to 3 times on unique collision
   let createdOrder: { id: string; ticket_code: string } | null = null;
@@ -133,7 +134,7 @@ export async function POST(req: Request) {
         total_amount: totalAmount,
         base_amount: baseAmount,
         commission_amount: commissionAmount,
-        partner_id: partner?.id ?? null,
+        partner_id: partnerId,
         status: "pending_payment",
         payment_method: "vietqr",
       })

@@ -68,6 +68,9 @@ create policy "payouts: admin manage" on public.payout_requests for all
   with check (public.has_role(array['super_admin','admin']::public.user_role[]));
 
 -- Seed default partner "duybeostore" so the second Vercel deployment works immediately
-insert into public.partners (slug, brand_name, markup_percent, is_active)
-values ('duybeostore', 'DUY BÉO STORE', 10, true)
-on conflict (slug) do nothing;
+insert into public.partners (slug, brand_name, zalo_phone, zalo_url, markup_percent, is_active)
+values ('duybeostore', 'DUY BÉO STORE', '0983026210', 'https://zalo.me/0983026210', 10, true)
+on conflict (slug) do update set
+  brand_name = excluded.brand_name,
+  zalo_phone = excluded.zalo_phone,
+  zalo_url = excluded.zalo_url;

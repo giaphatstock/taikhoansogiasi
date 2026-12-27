@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { DEFAULT_COMPANY, DEFAULT_VIETQR, type CompanyConfig, type VietQRConfig } from "@/lib/vietqr";
+import { getActivePartner } from "@/lib/partner";
 import { TicketClient } from "@/components/checkout/ticket-client";
 import type { Order } from "@/types/order";
 
@@ -46,10 +47,21 @@ export default async function TicketPage({ params }: Props) {
     );
   }
 
-  const { data: settingsRows } = await admin.from("app_settings").select("key, value").in("key", ["vietqr", "company"]);
+  const [{ data: settingsRows }, partner] = await Promise.all([
+    admin.from("app_settings").select("key, value").in("key", ["vietqr", "company"]),
+    getActivePartner(),
+  ]);
   const map = Object.fromEntries((settingsRows ?? []).map((r) => [r.key, r.value]));
   const vietqr: VietQRConfig = { ...DEFAULT_VIETQR, ...(map.vietqr as Partial<VietQRConfig> | undefined) };
-  const company: CompanyConfig = { ...DEFAULT_COMPANY, ...(map.company as Partial<CompanyConfig> | undefined) };
+  const baseCompany: CompanyConfig = { ...DEFAULT_COMPANY, ...(map.company as Partial<CompanyConfig> | undefined) };
+  const company: CompanyConfig = partner
+    ? {
+        ...baseCompany,
+        name: partner.brand_name,
+        zalo: partner.zalo_phone || baseCompany.zalo,
+        zalo_url: partner.zalo_url || baseCompany.zalo_url,
+      }
+    : baseCompany;
 
   const { order_items, ...rest } = order;
   const formatted: Order = {

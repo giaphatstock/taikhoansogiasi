@@ -7,8 +7,8 @@ import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 const slides = [
   {
     eyebrow: "AI & Công cụ",
-    title: "ChatGPT, Gemini, Claude\ngiá sỉ tận gốc",
-    sub: "Nâng cấp tài khoản AI chỉ từ 99.000đ/tháng. Giao nhanh trong 24 giờ.",
+    title: "ChatGPT, Gemini, Claude\nchính hãng, kích hoạt nhanh",
+    sub: "Nâng cấp tài khoản AI tốc độ cao. Giao nhanh trong 24 giờ, bảo hành trọn gói.",
     href: "/danh-muc/ai",
     cta: "Xem gói AI",
     bg: "from-[oklch(0.35_0.2_275)] via-[oklch(0.45_0.22_285)] to-[oklch(0.55_0.2_315)]",

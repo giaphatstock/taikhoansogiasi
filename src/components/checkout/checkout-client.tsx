@@ -7,6 +7,7 @@ import { ArrowLeft, CheckCircle2, Loader2, ShieldCheck, ShoppingBag } from "luci
 import { useCart } from "@/components/cart/cart-provider";
 import { useAuth } from "@/components/auth/auth-provider";
 import { formatVND } from "@/lib/format";
+import { SITE } from "@/lib/site";
 import { ProductThumb } from "@/components/store/product-thumb";
 
 const inputCls =
@@ -181,7 +182,7 @@ export function CheckoutClient() {
 
           <div className="flex items-start gap-2.5 rounded-xl bg-muted/60 p-3.5 text-xs text-muted-foreground">
             <ShieldCheck className="mt-0.5 size-4 shrink-0 text-success" />
-            <span>Cam kết xử lý đơn hàng trong vòng 24 giờ, hỗ trợ bảo hành và hoàn tiền qua Zalo 0764894250.</span>
+            <span>Cam kết xử lý đơn hàng trong vòng 24 giờ, hỗ trợ bảo hành và hoàn tiền qua Zalo {SITE.zaloPhone}.</span>
           </div>
         </aside>
       </div>

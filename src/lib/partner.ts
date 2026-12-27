@@ -24,6 +24,9 @@ export function applyMarkup(basePrice: number, markupPercent: number): number {
 
 const getPartnerBySlugCached = unstable_cache(
   async (slug: string): Promise<PartnerSite | null> => {
+    const fallbackName = (process.env.NEXT_PUBLIC_PARTNER_NAME ?? "").trim() || slug.toUpperCase();
+    const fallbackZalo = (process.env.NEXT_PUBLIC_PARTNER_ZALO ?? "").trim() || null;
+    const fallbackZaloUrl = fallbackZalo ? `https://zalo.me/${fallbackZalo}` : null;
     try {
       const supabase = createPublicClient();
       const { data, error } = await supabase
@@ -32,10 +35,35 @@ const getPartnerBySlugCached = unstable_cache(
         .eq("slug", slug)
         .eq("is_active", true)
         .maybeSingle();
-      if (error || !data) return null;
-      return { ...data, markup_percent: Number(data.markup_percent) || 0 };
+      if (error || !data) {
+        return {
+          id: "",
+          user_id: null,
+          slug,
+          brand_name: fallbackName,
+          zalo_phone: fallbackZalo,
+          zalo_url: fallbackZaloUrl,
+          markup_percent: 0,
+          is_active: true,
+        };
+      }
+      return {
+        ...data,
+        zalo_phone: data.zalo_phone || fallbackZalo,
+        zalo_url: data.zalo_url || fallbackZaloUrl,
+        markup_percent: Number(data.markup_percent) || 0,
+      };
     } catch {
-      return null;
+      return {
+        id: "",
+        user_id: null,
+        slug,
+        brand_name: fallbackName,
+        zalo_phone: fallbackZalo,
+        zalo_url: fallbackZaloUrl,
+        markup_percent: 0,
+        is_active: true,
+      };
     }
   },
   ["partner:by-slug"],
