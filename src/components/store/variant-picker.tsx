@@ -42,6 +42,7 @@ export function VariantPicker({ product }: { product: Product }) {
     variantName: v.name,
     unitPrice: v.sale_price,
     originalPrice: v.original_price,
+    thumbnailUrl: product.thumbnail_url,
   };
 
   return (

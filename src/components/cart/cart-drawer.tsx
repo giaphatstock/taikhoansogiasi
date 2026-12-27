@@ -24,7 +24,20 @@ const CartLineRow = memo(function CartLineRow({
 }) {
   return (
     <li className="flex gap-3">
-      <ProductThumb name={line.productName} seed={line.productSlug} className="size-16 shrink-0 rounded-xl" />
+      {line.thumbnailUrl ? (
+        <span className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-card p-1.5 ring-1 ring-inset ring-border/70">
+          <ProductThumb
+            name={line.productName}
+            seed={line.productSlug}
+            imageUrl={line.thumbnailUrl}
+            fit="contain"
+            sizes="64px"
+            className="size-full"
+          />
+        </span>
+      ) : (
+        <ProductThumb name={line.productName} seed={line.productSlug} className="size-16 shrink-0 rounded-xl" />
+      )}
       <div className="min-w-0 flex-1">
         <Link
           href={`/san-pham/${line.productSlug}`}

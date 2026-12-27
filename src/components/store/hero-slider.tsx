@@ -15,6 +15,7 @@ import {
 import type { Product } from "@/types/catalog";
 import { minVariant } from "@/lib/catalog";
 import { formatVND } from "@/lib/format";
+import { ProductThumb } from "./product-thumb";
 
 interface ShowcaseSlot {
   slug: string;
@@ -313,12 +314,26 @@ export function HeroSlider({ products = [] }: { products?: Product[] }) {
                 href={href}
                 className="group flex min-w-0 w-full items-center gap-3 rounded-2xl border border-white/12 bg-white/[0.06] px-3.5 py-3 backdrop-blur-md transition-[transform,opacity] duration-200 hover:-translate-y-0.5 hover:bg-white/[0.1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:gap-3.5 sm:px-4 sm:py-3.5"
               >
-                <span
-                  className={`grid size-10 shrink-0 place-items-center rounded-xl text-sm font-bold ring-1 ring-inset ${slot.markCls}`}
-                  aria-hidden="true"
-                >
-                  {slot.mark}
-                </span>
+                {matched?.thumbnail_url ? (
+                  <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white p-1.5 shadow-xs ring-1 ring-inset ring-white/25">
+                    <ProductThumb
+                      name={matched.name}
+                      seed={matched.slug}
+                      imageUrl={matched.thumbnail_url}
+                      fit="contain"
+                      priority
+                      sizes="44px"
+                      className="size-full"
+                    />
+                  </span>
+                ) : (
+                  <span
+                    className={`grid size-11 shrink-0 place-items-center rounded-xl text-sm font-bold ring-1 ring-inset ${slot.markCls}`}
+                    aria-hidden="true"
+                  >
+                    {slot.mark}
+                  </span>
+                )}
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold text-white">{matched?.name ?? slot.label}</p>
                   <p className="truncate text-xs text-white/65">{slot.meta}</p>

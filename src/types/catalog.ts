@@ -44,4 +44,5 @@ export interface CartLine {
   unitPrice: number;
   originalPrice: number;
   quantity: number;
+  thumbnailUrl?: string | null;
 }

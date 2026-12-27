@@ -12,6 +12,7 @@ interface Result {
   name: string;
   price: number;
   original: number;
+  thumbnail_url?: string | null;
 }
 
 const SearchResultsPanel = memo(function SearchResultsPanel({
@@ -54,7 +55,20 @@ const SearchResultsPanel = memo(function SearchResultsPanel({
                 onClick={onSelect}
                 className="flex items-center gap-3 px-3 py-2.5 hover:bg-brand-soft focus-visible:bg-brand-soft focus-visible:outline-none"
               >
-                <ProductThumb name={r.name} seed={r.slug} className="size-10 shrink-0 rounded-lg text-xs" />
+                {r.thumbnail_url ? (
+                  <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-card p-1 ring-1 ring-inset ring-border/70">
+                    <ProductThumb
+                      name={r.name}
+                      seed={r.slug}
+                      imageUrl={r.thumbnail_url}
+                      fit="contain"
+                      sizes="40px"
+                      className="size-full"
+                    />
+                  </span>
+                ) : (
+                  <ProductThumb name={r.name} seed={r.slug} className="size-10 shrink-0 rounded-lg text-xs" />
+                )}
                 <span className="min-w-0 flex-1 truncate text-sm font-medium">{r.name}</span>
                 <span className="text-sm font-semibold text-brand tabular-nums">{formatVND(r.price)}</span>
               </Link>

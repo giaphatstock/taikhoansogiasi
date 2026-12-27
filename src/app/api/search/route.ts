@@ -9,7 +9,13 @@ export async function GET(req: Request) {
   const matched = await searchProductsDb(q);
   const results = matched.slice(0, 6).map((p) => {
     const v = minVariant(p);
-    return { slug: p.slug, name: p.name, price: v.sale_price, original: v.original_price };
+    return {
+      slug: p.slug,
+      name: p.name,
+      price: v.sale_price,
+      original: v.original_price,
+      thumbnail_url: p.thumbnail_url,
+    };
   });
 
   return NextResponse.json({ results });

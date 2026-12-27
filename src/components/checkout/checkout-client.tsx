@@ -157,7 +157,20 @@ export function CheckoutClient() {
           <ul className="divide-y">
             {lines.map((l) => (
               <li key={l.variantId} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
-                <ProductThumb name={l.productName} seed={l.productSlug} className="size-14 shrink-0 rounded-xl" />
+                {l.thumbnailUrl ? (
+                  <span className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-card p-1.5 ring-1 ring-inset ring-border/70">
+                    <ProductThumb
+                      name={l.productName}
+                      seed={l.productSlug}
+                      imageUrl={l.thumbnailUrl}
+                      fit="contain"
+                      sizes="56px"
+                      className="size-full"
+                    />
+                  </span>
+                ) : (
+                  <ProductThumb name={l.productName} seed={l.productSlug} className="size-14 shrink-0 rounded-xl" />
+                )}
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold">{l.productName}</p>
                   <p className="truncate text-xs text-muted-foreground">
