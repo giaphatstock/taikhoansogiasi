@@ -268,7 +268,7 @@ export async function generateQuotationPdf(
 
   // Signature / thank you
   const footerY = Math.max(42, y - 110);
-  page.drawText("Cảm ơn Quý khách đã tin tưởng sử dụng dịch vụ của HỆ THỐNG TÀI KHOẢN SỐ GIÁ SỈ!", {
+  page.drawText(`Cảm ơn Quý khách đã tin tưởng sử dụng dịch vụ của ${company.name.toUpperCase()}!`, {
     x: margin,
     y: footerY,
     size: 9,

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { FileSpreadsheet, FileText, MessageCircle } from "lucide-react";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { DEFAULT_COMPANY, DEFAULT_VIETQR, type CompanyConfig, type VietQRConfig } from "@/lib/vietqr";
+import { resolveQuotationBranding } from "@/lib/db/quotation-meta";
 import { formatVND } from "@/lib/format";
 import { getQuotationType, type Quotation } from "@/types/quotation";
 
@@ -30,10 +30,7 @@ export default async function PublicQuotationPage({ params }: Props) {
     );
   }
 
-  const { data: settings } = await admin.from("app_settings").select("key, value").in("key", ["vietqr", "company"]);
-  const map = Object.fromEntries((settings ?? []).map((r) => [r.key, r.value]));
-  const vietqr: VietQRConfig = { ...DEFAULT_VIETQR, ...(map.vietqr as Partial<VietQRConfig> | undefined) };
-  const company: CompanyConfig = { ...DEFAULT_COMPANY, ...(map.company as Partial<CompanyConfig> | undefined) };
+  const { company, vietqr } = await resolveQuotationBranding(code);
 
   const q = data as unknown as Quotation;
   const isCatalog = getQuotationType(q) === "catalog";
