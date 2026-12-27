@@ -199,7 +199,7 @@ export function HeroSlider({ products = [] }: { products?: Product[] }) {
 
   return (
     <section
-      className="relative overflow-hidden rounded-3xl bg-[oklch(0.20_0.025_268)] text-white shadow-card ring-1 ring-inset ring-white/10"
+      className="relative overflow-hidden rounded-3xl bg-[oklch(0.19_0.028_268)] text-white shadow-[0_22px_50px_-24px_oklch(0.22_0.06_268/0.38)] ring-1 ring-inset ring-white/10"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       aria-roledescription="carousel"
