@@ -46,7 +46,8 @@ function AccountMenu() {
   }
 
   const name = profile?.full_name || user.email || "Tài khoản";
-  const isStaff = profile && profile.role !== "customer";
+  const isPartnerSite = Boolean(process.env.NEXT_PUBLIC_PARTNER_SLUG);
+  const isStaff = !isPartnerSite && profile && profile.role !== "customer";
 
   return (
     <div ref={ref} className="relative ml-1">

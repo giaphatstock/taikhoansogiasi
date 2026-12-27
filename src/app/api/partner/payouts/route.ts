@@ -18,21 +18,23 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Server chưa cấu hình." }, { status: 503 });
   }
 
+  const activeSlug = (process.env.NEXT_PUBLIC_PARTNER_SLUG ?? "").trim().toLowerCase();
+  if (!activeSlug) {
+    return NextResponse.json({ error: "Chức năng rút tiền chỉ hoạt động trên trang web Đối tác." }, { status: 403 });
+  }
+
   const sb = await createClient();
   const { data: userData } = await sb.auth.getUser();
   if (!userData.user) return NextResponse.json({ error: "Vui lòng đăng nhập." }, { status: 401 });
 
   const admin = createAdminClient();
-  let { data: partner } = await admin.from("partners").select("*").eq("user_id", userData.user.id).maybeSingle();
-  if (!partner) {
-    const { data: profile } = await admin.from("profiles").select("role").eq("id", userData.user.id).maybeSingle();
-    const activeSlug = (process.env.NEXT_PUBLIC_PARTNER_SLUG ?? "").trim().toLowerCase();
-    if (profile?.role === "super_admin" && activeSlug) {
-      const res = await admin.from("partners").select("*").eq("slug", activeSlug).maybeSingle();
-      partner = res.data;
-    }
-  }
-  if (!partner) return NextResponse.json({ error: "Không tìm thấy tài khoản đối tác." }, { status: 403 });
+  const { data: partner } = await admin
+    .from("partners")
+    .select("*")
+    .eq("slug", activeSlug)
+    .eq("user_id", userData.user.id)
+    .maybeSingle();
+  if (!partner) return NextResponse.json({ error: "Tài khoản này không phải chủ shop đối tác." }, { status: 403 });
 
   const body = (await req.json()) as {
     amount?: number;

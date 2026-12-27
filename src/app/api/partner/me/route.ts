@@ -5,24 +5,26 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { writeAuditLog } from "@/lib/auth/rbac";
 
 async function resolveMyPartner() {
+  const activeSlug = (process.env.NEXT_PUBLIC_PARTNER_SLUG ?? "").trim().toLowerCase();
+  if (!activeSlug) {
+    return { error: "Kênh Đối tác chỉ hoạt động trên trang web riêng của Đối tác.", status: 403 as const };
+  }
+
   const sb = await createClient();
   const { data: userData } = await sb.auth.getUser();
   if (!userData.user) return { error: "Vui lòng đăng nhập.", status: 401 as const };
 
   const admin = createAdminClient();
-  const { data: owned } = await admin.from("partners").select("*").eq("user_id", userData.user.id).maybeSingle();
+  const { data: owned } = await admin
+    .from("partners")
+    .select("*")
+    .eq("slug", activeSlug)
+    .eq("user_id", userData.user.id)
+    .maybeSingle();
   if (owned) return { user: userData.user, partner: owned };
 
-  // Allow super_admin to inspect/test the active partner deployment
-  const { data: profile } = await admin.from("profiles").select("role").eq("id", userData.user.id).maybeSingle();
-  const activeSlug = (process.env.NEXT_PUBLIC_PARTNER_SLUG ?? "").trim().toLowerCase();
-  if (profile?.role === "super_admin" && activeSlug) {
-    const { data: bySlug } = await admin.from("partners").select("*").eq("slug", activeSlug).maybeSingle();
-    if (bySlug) return { user: userData.user, partner: bySlug };
-  }
-
   return {
-    error: "Tài khoản này không có quyền truy cập Kênh Đối tác.",
+    error: "Tài khoản này không phải chủ cửa hàng của trang đối tác này.",
     status: 403 as const,
   };
 }

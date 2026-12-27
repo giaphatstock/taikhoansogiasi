@@ -2,7 +2,6 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { AuthForm } from "./auth-form";
-import { createClient } from "@/lib/supabase/client";
 
 export function LoginForm() {
   const router = useRouter();
@@ -14,14 +13,13 @@ export function LoginForm() {
     <AuthForm
       mode="login"
       onSubmit={async ({ email, password }) => {
-        const { error } = await createClient().auth.signInWithPassword({ email, password });
-        if (error) {
-          return error.message.toLowerCase().includes("invalid")
-            ? "Email hoặc mật khẩu không đúng."
-            : error.message.toLowerCase().includes("confirm")
-              ? "Email chưa được xác nhận. Vui lòng kiểm tra hộp thư."
-              : error.message;
-        }
+        const res = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password }),
+        });
+        const data = (await res.json()) as { ok?: boolean; error?: string };
+        if (!res.ok) return data.error ?? "Email hoặc mật khẩu không đúng.";
         router.replace(safeNext);
         router.refresh();
         return null;
@@ -44,8 +42,12 @@ export function RegisterForm() {
         const data = (await res.json()) as { ok?: boolean; error?: string };
         if (!res.ok) return data.error ?? "Không thể đăng ký tài khoản.";
 
-        const { error } = await createClient().auth.signInWithPassword({ email, password });
-        if (error) return "Tạo tài khoản thành công! Vui lòng đăng nhập.";
+        const loginRes = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password }),
+        });
+        if (!loginRes.ok) return "Tạo tài khoản thành công! Vui lòng đăng nhập.";
         router.replace("/");
         router.refresh();
         return null;

@@ -1,9 +1,13 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
+function currentSiteSlug(): string {
+  return (process.env.NEXT_PUBLIC_PARTNER_SLUG ?? "").trim().toLowerCase() || "main";
+}
+
 /**
- * Server-side registration using service role with `email_confirm: true`.
- * Prevents Supabase Free tier's 2-emails/hour `email rate limit exceeded` error.
+ * Server-side registration bound to the current site_slug (`main` or partner slug).
+ * Prevents Supabase Free tier email rate limits and enforces site account isolation.
  */
 export async function POST(req: Request) {
   let body: { email?: string; password?: string; fullName?: string };
@@ -27,20 +31,29 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Server chưa cấu hình SUPABASE_SERVICE_ROLE_KEY." }, { status: 503 });
   }
 
+  const siteSlug = currentSiteSlug();
   const admin = createAdminClient();
-  const { error } = await admin.auth.admin.createUser({
+  const { data, error } = await admin.auth.admin.createUser({
     email,
     password,
     email_confirm: true,
-    user_metadata: { full_name: fullName || email.split("@")[0] },
+    user_metadata: {
+      full_name: fullName || email.split("@")[0],
+      site_slug: siteSlug,
+    },
   });
 
   if (error) {
     const msg = error.message.toLowerCase();
     if (msg.includes("already") || msg.includes("registered")) {
-      return NextResponse.json({ error: "Email này đã được đăng ký. Vui lòng chuyển sang Đăng nhập." }, { status: 400 });
+      return NextResponse.json({ error: "Email này đã được sử dụng. Vui lòng dùng email khác hoặc Đăng nhập." }, { status: 400 });
     }
     return NextResponse.json({ error: error.message }, { status: 400 });
+  }
+
+  // Ensure profiles.site_slug is set even before migration trigger is updated
+  if (data.user?.id) {
+    await admin.from("profiles").update({ site_slug: siteSlug }).eq("id", data.user.id);
   }
 
   return NextResponse.json({ ok: true }, { status: 201 });
