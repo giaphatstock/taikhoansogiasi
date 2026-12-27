@@ -7,6 +7,7 @@ import {
   Clock,
   Coins,
   FileText,
+  Gift,
   LayoutDashboard,
   Loader2,
   Package,
@@ -21,8 +22,9 @@ import { formatVND } from "@/lib/format";
 import { ORDER_STATUS_META, type OrderStatus } from "@/types/order";
 import { CouponManager } from "@/components/admin/coupon-manager";
 import { QuotationManager } from "@/components/admin/quotation-manager";
+import { AffiliateAdminManager } from "@/components/admin/affiliate-admin-manager";
 
-type PartnerTab = "overview" | "pricing" | "coupons" | "quotations" | "payouts";
+type PartnerTab = "overview" | "pricing" | "coupons" | "affiliate" | "quotations" | "payouts";
 
 interface PartnerData {
   partner: {
@@ -80,6 +82,7 @@ const navTabs: { id: PartnerTab; label: string; icon: typeof LayoutDashboard }[]
   { id: "overview", label: "Tổng quan & Đơn hàng", icon: LayoutDashboard },
   { id: "pricing", label: "Sản phẩm & Giá", icon: Package },
   { id: "coupons", label: "Mã giảm giá", icon: TicketPercent },
+  { id: "affiliate", label: "Affiliate khách hàng", icon: Gift },
   { id: "quotations", label: "Báo giá & Hóa đơn", icon: FileText },
   { id: "payouts", label: "Rút hoa hồng", icon: Wallet },
 ];
@@ -509,6 +512,18 @@ export default function PartnerPortalPage() {
                 </p>
               </div>
               <CouponManager endpoint="/api/partner/coupons" mode="partner" />
+            </>
+          )}
+
+          {activeTab === "affiliate" && (
+            <>
+              <div>
+                <h1 className="text-2xl font-extrabold tracking-tight">Affiliate khách hàng ({data.partner.brand_name})</h1>
+                <p className="text-sm text-muted-foreground">
+                  Tự chỉnh thưởng đơn đầu tiên, % từ đơn thứ 2 trở đi và duyệt lệnh rút Affiliate riêng cho {data.partner.brand_name}.
+                </p>
+              </div>
+              <AffiliateAdminManager endpoint="/api/partner/affiliate" storeLabel={data.partner.brand_name} />
             </>
           )}
 

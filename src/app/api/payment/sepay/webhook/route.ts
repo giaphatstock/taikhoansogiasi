@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { writeAuditLog } from "@/lib/auth/rbac";
 import { notifyOrderPaidTelegram } from "@/lib/telegram/notify";
 import { recordCouponRedemption } from "@/lib/db/coupons";
+import { recordAffiliateReward } from "@/lib/db/affiliate";
 import { extractTicketCandidates, safeEqual } from "@/lib/pay2s";
 import { formatVND } from "@/lib/format";
 
@@ -108,6 +109,7 @@ export async function POST(req: Request) {
   }
 
   await recordCouponRedemption(order.id).catch(() => {});
+  await recordAffiliateReward(order.id).catch(() => {});
 
   await writeAuditLog({
     actorId: "sepay_webhook",

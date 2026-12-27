@@ -12,6 +12,14 @@ import {
   normalizeCouponCode,
 } from "@/lib/coupons";
 import { attachPendingCouponToOrder, loadAllCoupons, recordCouponRedemption } from "@/lib/db/coupons";
+import { normalizeReferralCode, REFERRAL_CODE_RE } from "@/lib/affiliate";
+import {
+  attachPendingReferral,
+  findAffiliateByCode,
+  findBuyerBinding,
+  getAffiliateConfig,
+  recordAffiliateReward,
+} from "@/lib/db/affiliate";
 import { formatVND } from "@/lib/format";
 
 interface CreateOrderBody {
@@ -19,6 +27,7 @@ interface CreateOrderBody {
   customer_email?: string;
   customer_phone?: string;
   coupon_code?: string;
+  referral_code?: string;
   items?: { variantId: string; quantity: number }[];
 }
 
@@ -238,6 +247,53 @@ export async function POST(req: Request) {
     if (totalAmount === 0) {
       await recordCouponRedemption(createdOrder.id).catch(() => {});
     }
+  }
+
+  // Affiliate referral attribution (strictly isolated per site_slug, rewarded only after payment completes)
+  try {
+    const siteSlug = getActiveSiteSlug();
+    const affConfig = await getAffiliateConfig(siteSlug);
+    if (affConfig.enabled && totalAmount > 0) {
+      const explicitRefCode = normalizeReferralCode(body.referral_code);
+      let refUserId: string | null = null;
+      let refCode: string | null = null;
+
+      // 1. Existing buyer -> referrer binding on this site takes precedence for repeat orders
+      const existingBinding = await findBuyerBinding(siteSlug, userId, email);
+      if (existingBinding) {
+        refUserId = existingBinding.referrer_user_id;
+        refCode = existingBinding.referrer_code;
+      } else if (explicitRefCode && REFERRAL_CODE_RE.test(explicitRefCode)) {
+        const referrer = await findAffiliateByCode(siteSlug, explicitRefCode);
+        if (
+          referrer &&
+          referrer.user_id !== userId &&
+          referrer.email.toLowerCase() !== email.toLowerCase()
+        ) {
+          refUserId = referrer.user_id;
+          refCode = referrer.code;
+        }
+      }
+
+      if (refUserId && refCode) {
+        await attachPendingReferral(createdOrder.id, {
+          site_slug: siteSlug,
+          referrer_user_id: refUserId,
+          referrer_code: refCode,
+          order_id: createdOrder.id,
+          ticket_code: createdOrder.ticket_code,
+          buyer_user_id: userId,
+          buyer_email: email,
+          order_amount: totalAmount,
+          created_at: new Date().toISOString(),
+        });
+        if (initialStatus === "paid_processing") {
+          await recordAffiliateReward(createdOrder.id).catch(() => {});
+        }
+      }
+    }
+  } catch {
+    /* non-blocking: never fail checkout if affiliate lookup fails */
   }
 
   // If Pay2S Gateway mode is active & configured, create hosted Pay2S checkout link

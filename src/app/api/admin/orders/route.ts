@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireRole, writeAuditLog } from "@/lib/auth/rbac";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { recordCouponRedemption } from "@/lib/db/coupons";
+import { recordAffiliateReward } from "@/lib/db/affiliate";
 import type { OrderStatus } from "@/types/order";
 
 export async function GET(req: Request) {
@@ -64,6 +65,7 @@ export async function PATCH(req: Request) {
 
   if (body.status === "paid_processing" || body.status === "completed") {
     await recordCouponRedemption(body.id).catch(() => {});
+    await recordAffiliateReward(body.id).catch(() => {});
   }
 
   await writeAuditLog({

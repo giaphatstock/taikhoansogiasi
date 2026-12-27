@@ -8,6 +8,7 @@ import { CartDrawer } from "@/components/cart/cart-drawer";
 import { Header } from "@/components/store/header";
 import { Footer } from "@/components/store/footer";
 import { TopLoader } from "@/components/store/top-loader";
+import { RefCapture } from "@/components/store/ref-capture";
 import { getActivePartner } from "@/lib/partner";
 
 const beVietnam = Be_Vietnam_Pro({
@@ -60,6 +61,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <div aria-hidden="true" className="storefront-page-dots pointer-events-none fixed inset-0 -z-10" />
         <Suspense fallback={null}>
           <TopLoader />
+          <RefCapture />
         </Suspense>
         <AuthProvider>
           <CartProvider>

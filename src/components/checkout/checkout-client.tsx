@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, CheckCircle2, Loader2, ShieldCheck, ShoppingBag, Tag, X } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Gift, Loader2, ShieldCheck, ShoppingBag, Tag, X } from "lucide-react";
 import { useCart } from "@/components/cart/cart-provider";
 import { useAuth } from "@/components/auth/auth-provider";
 import { formatVND } from "@/lib/format";
 import { SITE } from "@/lib/site";
 import { ProductThumb } from "@/components/store/product-thumb";
+import { readStoredRefCode } from "@/components/store/ref-capture";
 
 const inputCls =
   "mt-1.5 h-12 w-full rounded-xl border bg-background px-4 text-sm outline-none focus:border-brand focus:ring-4 focus:ring-brand/10";
@@ -41,6 +42,13 @@ export function CheckoutClient() {
   const [phone, setPhone] = useState("");
   const [couponInput, setCouponInput] = useState("");
   const [couponState, setCouponState] = useState<CouponState>(EMPTY_COUPON);
+  const [refInput, setRefInput] = useState(() => (typeof window !== "undefined" ? readStoredRefCode() : ""));
+  const [refState, setRefState] = useState<{
+    status: "idle" | "checking" | "valid" | "invalid";
+    code: string;
+    referrerName: string;
+    error: string | null;
+  }>({ status: "idle", code: "", referrerName: "", error: null });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -105,6 +113,38 @@ export function CheckoutClient() {
     };
   }, [couponInput, email, itemsPayload]);
 
+  // Auto-validate referral code once 6 characters are entered
+  useEffect(() => {
+    const clean = refInput.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (clean.length < 5) return;
+
+    const ctrl = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setRefState((prev) => ({ ...prev, status: "checking", code: clean, error: null }));
+      try {
+        const res = await fetch("/api/affiliate/validate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code: clean, email }),
+          signal: ctrl.signal,
+        });
+        const data = (await res.json()) as { valid?: boolean; code?: string; referrer_name?: string; error?: string };
+        if (data.valid && data.code) {
+          setRefState({ status: "valid", code: data.code, referrerName: data.referrer_name ?? "", error: null });
+        } else {
+          setRefState({ status: "invalid", code: clean, referrerName: "", error: data.error ?? "Mã giới thiệu không hợp lệ." });
+        }
+      } catch {
+        /* aborted */
+      }
+    }, 250);
+
+    return () => {
+      window.clearTimeout(timer);
+      ctrl.abort();
+    };
+  }, [refInput, email]);
+
   const appliedDiscount = couponState.status === "valid" ? couponState.discountAmount : 0;
   const payableTotal =
     couponState.status === "valid" && couponState.finalTotal !== null
@@ -142,6 +182,7 @@ export function CheckoutClient() {
           customer_email: email,
           customer_phone: phone,
           coupon_code: couponState.status === "valid" ? couponState.code : undefined,
+          referral_code: refState.status === "valid" ? refState.code : undefined,
           items: itemsPayload,
         }),
       });
@@ -315,6 +356,55 @@ export function CheckoutClient() {
             {couponState.status === "invalid" && couponState.error && (
               <p role="alert" className="text-xs font-medium text-hot">
                 {couponState.error}
+              </p>
+            )}
+          </div>
+
+          {/* Referral code input (optional, auto-filled from ?ref= link) */}
+          <div className="space-y-1.5 border-t pt-4">
+            <label className="block text-xs font-semibold text-foreground" htmlFor="checkout-ref">
+              Mã giới thiệu <span className="font-normal text-muted-foreground">(nếu có — ủng hộ người giới thiệu bạn)</span>
+            </label>
+            <div className="relative">
+              <Gift className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+              <input
+                id="checkout-ref"
+                value={refInput}
+                maxLength={8}
+                onChange={(e) => {
+                  const next = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+                  setRefInput(next);
+                  if (next.length < 5) setRefState({ status: "idle", code: "", referrerName: "", error: null });
+                }}
+                placeholder="VD: RF7K9P"
+                autoComplete="off"
+                className="h-11 w-full rounded-xl border bg-background pl-10 pr-10 font-mono text-sm font-bold uppercase tracking-widest outline-none focus:border-brand focus:ring-4 focus:ring-brand/10"
+              />
+              {refState.status === "checking" && (
+                <Loader2 className="absolute right-3.5 top-1/2 size-4 -translate-y-1/2 animate-spin text-muted-foreground" aria-hidden />
+              )}
+              {refInput && refState.status !== "checking" && (
+                <button
+                  type="button"
+                  aria-label="Xóa mã giới thiệu"
+                  onClick={() => {
+                    setRefInput("");
+                    setRefState({ status: "idle", code: "", referrerName: "", error: null });
+                  }}
+                  className="absolute right-2.5 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  <X className="size-3.5" aria-hidden />
+                </button>
+              )}
+            </div>
+            {refState.status === "valid" && (
+              <p className="text-xs font-medium text-success">
+                ✓ Mã giới thiệu hợp lệ{refState.referrerName ? ` — từ ${refState.referrerName}` : ""}
+              </p>
+            )}
+            {refState.status === "invalid" && refState.error && (
+              <p role="alert" className="text-xs font-medium text-hot">
+                {refState.error}
               </p>
             )}
           </div>

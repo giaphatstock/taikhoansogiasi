@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { writeAuditLog } from "@/lib/auth/rbac";
 import { notifyOrderPaidTelegram } from "@/lib/telegram/notify";
 import { recordCouponRedemption } from "@/lib/db/coupons";
+import { recordAffiliateReward } from "@/lib/db/affiliate";
 import { extractTicketCandidates, loadPay2SAndBankConfig, safeEqual } from "@/lib/pay2s";
 import { formatVND } from "@/lib/format";
 
@@ -104,6 +105,7 @@ export async function POST(req: Request) {
 
   if (updated) {
     await recordCouponRedemption(order.id).catch(() => {});
+    await recordAffiliateReward(order.id).catch(() => {});
 
     await writeAuditLog({
       actorId: "pay2s_ipn",

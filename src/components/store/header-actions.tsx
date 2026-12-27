@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
-import { LayoutDashboard, LogOut, PackageSearch, ShoppingCart, User } from "lucide-react";
+import { Gift, LayoutDashboard, LogOut, PackageSearch, ShoppingCart, User } from "lucide-react";
 import { useCart } from "@/components/cart/cart-provider";
 import { useAuth } from "@/components/auth/auth-provider";
 
@@ -111,6 +111,14 @@ function AccountMenu() {
             <LayoutDashboard className="size-4 text-brand" aria-hidden /> Kênh Đối tác
           </Link>
         )}
+        <Link
+          role="menuitem"
+          href="/affiliate"
+          onClick={() => setOpen(false)}
+          className="flex items-center gap-2 px-4 py-2.5 text-sm hover:bg-brand-soft focus-visible:bg-brand-soft focus-visible:outline-none"
+        >
+          <Gift className="size-4 text-brand" aria-hidden /> Affiliate / Giới thiệu
+        </Link>
         <Link
           role="menuitem"
           href="/tra-cuu"
