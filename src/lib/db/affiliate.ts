@@ -54,6 +54,17 @@ export async function getAffiliateConfig(siteSlug: string): Promise<AffiliateCon
       10000,
       Math.round(Number(raw?.min_payout ?? DEFAULT_AFFILIATE_CONFIG.min_payout) || DEFAULT_AFFILIATE_CONFIG.min_payout),
     ),
+    notice_enabled:
+      raw?.notice_enabled !== undefined ? Boolean(raw.notice_enabled) : DEFAULT_AFFILIATE_CONFIG.notice_enabled,
+    notice_title:
+      typeof raw?.notice_title === "string" && raw.notice_title.trim()
+        ? raw.notice_title.trim()
+        : DEFAULT_AFFILIATE_CONFIG.notice_title,
+    notice_body:
+      typeof raw?.notice_body === "string" && raw.notice_body.trim()
+        ? raw.notice_body.trim()
+        : DEFAULT_AFFILIATE_CONFIG.notice_body,
+    notice_updated_at: raw?.notice_updated_at ?? "default-v1",
   };
 }
 
@@ -67,6 +78,10 @@ export async function saveAffiliateConfig(
     first_order_bonus: Math.max(0, Math.round(Number(next.first_order_bonus) || 0)),
     repeat_order_percent: Math.max(0, Math.min(50, Number(next.repeat_order_percent) || 0)),
     min_payout: Math.max(10000, Math.round(Number(next.min_payout) || 20000)),
+    notice_enabled: Boolean(next.notice_enabled),
+    notice_title: (next.notice_title ?? "").trim() || DEFAULT_AFFILIATE_CONFIG.notice_title,
+    notice_body: (next.notice_body ?? "").trim() || DEFAULT_AFFILIATE_CONFIG.notice_body,
+    notice_updated_at: new Date().toISOString(),
   };
   return writeSetting(CONFIG_KEY, map);
 }

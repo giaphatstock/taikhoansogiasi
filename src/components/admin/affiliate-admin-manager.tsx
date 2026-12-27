@@ -1,10 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Check, CheckCircle2, Clock, Coins, Gift, Loader2, Save, Users, X } from "lucide-react";
+import { Check, CheckCircle2, Clock, Coins, Gift, Loader2, Megaphone, RotateCcw, Save, Users, X } from "lucide-react";
 import { formatVND } from "@/lib/format";
 import {
   DEFAULT_AFFILIATE_CONFIG,
+  DEFAULT_NOTICE_BODY,
+  DEFAULT_NOTICE_TITLE,
+  renderAffiliateNotice,
   type AffiliateConfig,
   type AffiliateEarning,
   type AffiliatePayout,
@@ -175,6 +178,83 @@ export function AffiliateAdminManager({
               className="mt-1 h-10 w-full rounded-xl border bg-background px-3 text-right text-sm font-bold tabular-nums outline-none focus:border-brand"
             />
           </label>
+        </div>
+
+        {/* Welcome Popup Notice Editor (synced with bonus, percent & storeLabel) */}
+        <div className="space-y-3 border-t pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Megaphone className="size-4 text-brand" />
+              <h3 className="text-sm font-bold">Thông báo Popup khi khách truy cập web</h3>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  setConfig({
+                    ...config,
+                    notice_title: DEFAULT_NOTICE_TITLE,
+                    notice_body: DEFAULT_NOTICE_BODY,
+                  })
+                }
+                className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold hover:bg-muted"
+              >
+                <RotateCcw className="size-3" /> Mẫu mặc định
+              </button>
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border bg-background px-3 py-1 text-xs font-bold">
+                <input
+                  type="checkbox"
+                  checked={config.notice_enabled}
+                  onChange={(e) => setConfig({ ...config, notice_enabled: e.target.checked })}
+                  className="size-3.5 accent-brand"
+                />
+                {config.notice_enabled ? "Hiện popup" : "Ẩn popup"}
+              </label>
+            </div>
+          </div>
+
+          <p className="text-xs text-muted-foreground">
+            Dùng biến động <code className="rounded bg-muted px-1 font-mono">{"{{bonus}}"}</code> (tiền thưởng đơn đầu),{" "}
+            <code className="rounded bg-muted px-1 font-mono">{"{{percent}}"}</code> (% từ đơn thứ 2) và{" "}
+            <code className="rounded bg-muted px-1 font-mono">{"{{brand}}"}</code> (tên web) để nội dung luôn tự động đồng bộ khi bạn đổi mức thưởng.
+          </p>
+
+          <label className="block text-xs font-semibold">
+            Tiêu đề thông báo
+            <input
+              value={config.notice_title}
+              onChange={(e) => setConfig({ ...config, notice_title: e.target.value })}
+              className="mt-1 h-10 w-full rounded-xl border bg-background px-3 text-sm outline-none focus:border-brand"
+            />
+          </label>
+
+          <label className="block text-xs font-semibold">
+            Nội dung thông báo
+            <textarea
+              rows={4}
+              value={config.notice_body}
+              onChange={(e) => setConfig({ ...config, notice_body: e.target.value })}
+              className="mt-1 w-full rounded-xl border bg-background p-3 text-sm outline-none focus:border-brand"
+            />
+          </label>
+
+          <div className="rounded-2xl border border-brand/20 bg-brand-soft/45 p-4 text-xs">
+            <p className="font-bold text-brand">Xem trước nội dung khách sẽ thấy trên {storeLabel}:</p>
+            <p className="mt-1.5 font-bold text-foreground">
+              {renderAffiliateNotice(config.notice_title, {
+                bonus: config.first_order_bonus,
+                percent: config.repeat_order_percent,
+                brand: storeLabel,
+              })}
+            </p>
+            <p className="mt-1 whitespace-pre-line leading-relaxed text-muted-foreground">
+              {renderAffiliateNotice(config.notice_body, {
+                bonus: config.first_order_bonus,
+                percent: config.repeat_order_percent,
+                brand: storeLabel,
+              })}
+            </p>
+          </div>
         </div>
 
         {msg && <p className="rounded-xl bg-brand-soft px-4 py-2.5 text-sm font-medium text-brand">{msg}</p>}

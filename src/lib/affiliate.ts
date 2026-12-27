@@ -6,14 +6,39 @@ export interface AffiliateConfig {
   repeat_order_percent: number;
   /** Minimum VND required to submit a withdrawal request (default: 20,000đ) */
   min_payout: number;
+  /** Whether to show the welcome Affiliate announcement popup when visitors enter the site */
+  notice_enabled: boolean;
+  notice_title: string;
+  /** Supports dynamic tokens {{bonus}}, {{percent}}, {{brand}} so it always stays in sync */
+  notice_body: string;
+  notice_updated_at?: string;
 }
+
+export const DEFAULT_NOTICE_TITLE = "Thông Báo Chương Trình Tiếp Thị";
+export const DEFAULT_NOTICE_BODY =
+  "Giới thiệu người mua: đơn hàng đầu người được giới thiệu phát sinh bạn được thưởng ngay {{bonus}}, từ các đơn tiếp theo sẽ nhận được {{percent}} vào Hồ sơ → Affiliate.\n\nLưu ý: khi người mua nhập mã giới thiệu của bạn thì chương trình mới được tính ghi nhận.\n\nChúc bạn có trải nghiệm vui vẻ tại {{brand}}!";
 
 export const DEFAULT_AFFILIATE_CONFIG: AffiliateConfig = {
   enabled: true,
   first_order_bonus: 20000,
   repeat_order_percent: 10,
   min_payout: 20000,
+  notice_enabled: true,
+  notice_title: DEFAULT_NOTICE_TITLE,
+  notice_body: DEFAULT_NOTICE_BODY,
 };
+
+export function renderAffiliateNotice(
+  template: string,
+  params: { bonus: number; percent: number; brand: string },
+): string {
+  const formattedBonus = `${new Intl.NumberFormat("vi-VN").format(Math.round(params.bonus))}VNĐ`;
+  const formattedPercent = `${params.percent}%`;
+  return template
+    .replace(/\{\{\s*bonus\s*\}\}/gi, formattedBonus)
+    .replace(/\{\{\s*percent\s*\}\}/gi, formattedPercent)
+    .replace(/\{\{\s*brand\s*\}\}/gi, params.brand);
+}
 
 export interface AffiliateProfile {
   site_slug: string;

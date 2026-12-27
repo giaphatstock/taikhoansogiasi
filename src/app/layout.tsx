@@ -9,6 +9,7 @@ import { Header } from "@/components/store/header";
 import { Footer } from "@/components/store/footer";
 import { TopLoader } from "@/components/store/top-loader";
 import { RefCapture } from "@/components/store/ref-capture";
+import { WelcomeNotice } from "@/components/store/welcome-notice";
 import { getActivePartner } from "@/lib/partner";
 
 const beVietnam = Be_Vietnam_Pro({
@@ -69,6 +70,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             <main className="flex-1">{children}</main>
             <Footer />
             <CartDrawer />
+            <WelcomeNotice />
           </CartProvider>
         </AuthProvider>
       </body>
