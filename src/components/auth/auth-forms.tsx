@@ -36,13 +36,16 @@ export function RegisterForm() {
     <AuthForm
       mode="register"
       onSubmit={async ({ email, password, fullName }) => {
-        const { data, error } = await createClient().auth.signUp({
-          email,
-          password,
-          options: { data: { full_name: fullName } },
+        const res = await fetch("/api/auth/register", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password, fullName }),
         });
-        if (error) return error.message;
-        if (!data.session) return "Đăng ký thành công! Vui lòng kiểm tra email để xác nhận tài khoản rồi đăng nhập.";
+        const data = (await res.json()) as { ok?: boolean; error?: string };
+        if (!res.ok) return data.error ?? "Không thể đăng ký tài khoản.";
+
+        const { error } = await createClient().auth.signInWithPassword({ email, password });
+        if (error) return "Tạo tài khoản thành công! Vui lòng đăng nhập.";
         router.replace("/");
         router.refresh();
         return null;

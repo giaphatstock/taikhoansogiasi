@@ -1,0 +1,47 @@
+import { NextResponse } from "next/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+
+/**
+ * Server-side registration using service role with `email_confirm: true`.
+ * Prevents Supabase Free tier's 2-emails/hour `email rate limit exceeded` error.
+ */
+export async function POST(req: Request) {
+  let body: { email?: string; password?: string; fullName?: string };
+  try {
+    body = (await req.json()) as { email?: string; password?: string; fullName?: string };
+  } catch {
+    return NextResponse.json({ error: "Dữ liệu không hợp lệ." }, { status: 400 });
+  }
+
+  const email = (body.email ?? "").trim().toLowerCase();
+  const password = body.password ?? "";
+  const fullName = (body.fullName ?? "").trim();
+
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return NextResponse.json({ error: "Email không hợp lệ." }, { status: 400 });
+  }
+  if (password.length < 6) {
+    return NextResponse.json({ error: "Mật khẩu tối thiểu 6 ký tự." }, { status: 400 });
+  }
+  if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    return NextResponse.json({ error: "Server chưa cấu hình SUPABASE_SERVICE_ROLE_KEY." }, { status: 503 });
+  }
+
+  const admin = createAdminClient();
+  const { error } = await admin.auth.admin.createUser({
+    email,
+    password,
+    email_confirm: true,
+    user_metadata: { full_name: fullName || email.split("@")[0] },
+  });
+
+  if (error) {
+    const msg = error.message.toLowerCase();
+    if (msg.includes("already") || msg.includes("registered")) {
+      return NextResponse.json({ error: "Email này đã được đăng ký. Vui lòng chuyển sang Đăng nhập." }, { status: 400 });
+    }
+    return NextResponse.json({ error: error.message }, { status: 400 });
+  }
+
+  return NextResponse.json({ ok: true }, { status: 201 });
+}
