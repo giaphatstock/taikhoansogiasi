@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AuthForm } from "./auth-form";
 import { useAuth } from "./auth-provider";
@@ -11,6 +12,11 @@ export function LoginForm() {
   const params = useSearchParams();
   const next = params.get("next");
   const safeNext = next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
+
+  // Pre-warm fingerprint while the user types credentials so submit has 0ms delay
+  useEffect(() => {
+    void collectClientFingerprint();
+  }, []);
 
   return (
     <AuthForm
@@ -24,9 +30,8 @@ export function LoginForm() {
         });
         const data = (await res.json()) as { ok?: boolean; error?: string };
         if (!res.ok) return data.error ?? "Email hoặc mật khẩu không đúng.";
-        await refreshAuth();
+        void refreshAuth();
         router.replace(safeNext);
-        router.refresh();
         return null;
       }}
     />
@@ -36,6 +41,11 @@ export function LoginForm() {
 export function RegisterForm() {
   const router = useRouter();
   const { refreshAuth } = useAuth();
+
+  useEffect(() => {
+    void collectClientFingerprint();
+  }, []);
+
   return (
     <AuthForm
       mode="register"
@@ -55,9 +65,8 @@ export function RegisterForm() {
           body: JSON.stringify({ email, password, fp }),
         });
         if (!loginRes.ok) return "Tạo tài khoản thành công! Vui lòng đăng nhập.";
-        await refreshAuth();
+        void refreshAuth();
         router.replace("/");
-        router.refresh();
         return null;
       }}
     />

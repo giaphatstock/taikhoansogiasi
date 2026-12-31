@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { extractClientIp } from "@/lib/db/affiliate";
@@ -31,20 +31,14 @@ export async function POST(req: Request) {
 
   const siteSlug = currentSiteSlug();
   const admin = createAdminClient();
-  const { data: profile } = await admin
-    .from("profiles")
-    .select("id, site_slug, role")
-    .ilike("email", email)
-    .maybeSingle();
-
-  // Strictly block cross-site login
-  const accountSite = (profile?.site_slug || "main").toLowerCase();
-  if (profile && accountSite !== siteSlug) {
-    return NextResponse.json({ error: "Email hoặc mật khẩu không đúng." }, { status: 401 });
-  }
-
   const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
+
+  // Run profile lookup and password verification in parallel to avoid extra cross-region RTTs
+  const [{ data: profile }, { error }] = await Promise.all([
+    admin.from("profiles").select("id, site_slug, role").ilike("email", email).maybeSingle(),
+    supabase.auth.signInWithPassword({ email, password }),
+  ]);
+
   if (error) {
     return NextResponse.json(
       {
@@ -56,14 +50,26 @@ export async function POST(req: Request) {
     );
   }
 
+  // Strictly block cross-site login
+  const accountSite = (profile?.site_slug || "main").toLowerCase();
+  if (profile && accountSite !== siteSlug) {
+    await supabase.auth.signOut();
+    return NextResponse.json({ error: "Email hoặc mật khẩu không đúng." }, { status: 401 });
+  }
+
   if (profile?.id) {
-    await recordUserSignals({
-      userId: profile.id,
-      email,
-      ip: extractClientIp(req),
-      deviceId: body.fp?.device_id,
-      fpHash: body.fp?.fp_hash,
-    }).catch(() => {});
+    const ip = extractClientIp(req);
+    const deviceId = body.fp?.device_id;
+    const fpHash = body.fp?.fp_hash;
+    after(async () => {
+      await recordUserSignals({
+        userId: profile.id,
+        email,
+        ip,
+        deviceId,
+        fpHash,
+      }).catch(() => {});
+    });
   }
 
   return NextResponse.json({ ok: true });
