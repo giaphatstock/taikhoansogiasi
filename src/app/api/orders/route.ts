@@ -29,6 +29,7 @@ import {
   type RawClientFingerprint,
 } from "@/lib/anti-fraud";
 import { formatVND } from "@/lib/format";
+import { grantPurchaseSpinForOrder } from "@/lib/db/lucky-wheel";
 
 interface CreateOrderBody {
   customer_name?: string;
@@ -359,6 +360,10 @@ export async function POST(req: Request) {
     }
   } catch {
     /* non-blocking: never fail checkout if affiliate lookup fails */
+  }
+
+  if (initialStatus === "paid_processing") {
+    await grantPurchaseSpinForOrder(createdOrder.id).catch(() => {});
   }
 
   // If Pay2S Gateway mode is active & configured, create hosted Pay2S checkout link
