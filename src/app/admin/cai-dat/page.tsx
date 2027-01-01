@@ -42,6 +42,7 @@ export default function AdminSettingsPage() {
   const [company, setCompany] = useState<CompanyConfig>(DEFAULT_COMPANY);
   const [sepayKey, setSepayKey] = useState("");
   const [saving, setSaving] = useState(false);
+  const [syncingTg, setSyncingTg] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -83,6 +84,20 @@ export default function AdminSettingsPage() {
     }
   }
 
+  async function syncTelegramWebhook() {
+    setSyncingTg(true);
+    setMsg(null);
+    try {
+      const res = await fetch("/api/admin/telegram/sync-webhook", { method: "POST" });
+      const d = (await res.json()) as { ok?: boolean; webhookUrl?: string; error?: string };
+      setMsg(res.ok && d.ok ? `Đã đồng bộ Telegram Webhook → ${d.webhookUrl}` : (d.error ?? "Lỗi đồng bộ Telegram Webhook."));
+    } catch {
+      setMsg("Không thể kết nối tới API đồng bộ Telegram.");
+    } finally {
+      setSyncingTg(false);
+    }
+  }
+
   async function saveSettings(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
@@ -98,7 +113,8 @@ export default function AdminSettingsPage() {
 
   if (error) return <div className="rounded-2xl border bg-card p-6 text-sm text-hot">{error}</div>;
 
-  const origin = company.website?.replace(/\/$/, "") || "https://taikhoansogiasi.vercel.app";
+  const rawSite = (company.website || "https://taikhoansogiasi.shop").trim().replace(/\/$/, "");
+  const origin = /^https?:\/\//i.test(rawSite) ? rawSite : `https://${rawSite}`;
 
   return (
     <div className="space-y-8">
@@ -168,13 +184,24 @@ export default function AdminSettingsPage() {
           </label>
         </div>
 
-        <button
-          type="submit"
-          disabled={saving}
-          className="inline-flex items-center gap-2 rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-brand-foreground shadow-card"
-        >
-          {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />} Lưu cấu hình
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="submit"
+            disabled={saving}
+            className="inline-flex items-center gap-2 rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-brand-foreground shadow-card"
+          >
+            {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />} Lưu cấu hình
+          </button>
+          <button
+            type="button"
+            disabled={syncingTg}
+            onClick={() => void syncTelegramWebhook()}
+            className="inline-flex items-center gap-2 rounded-xl border bg-card px-4 py-2.5 text-sm font-semibold hover:border-brand hover:text-brand"
+          >
+            {syncingTg ? <Loader2 className="size-4 animate-spin" /> : null}
+            🔄 Đồng bộ Telegram Bot Webhook
+          </button>
+        </div>
       </form>
 
       <div className="rounded-3xl border bg-card p-6 shadow-card">

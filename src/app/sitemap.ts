@@ -4,7 +4,7 @@ import { fetchCategories, fetchProducts } from "@/lib/db/catalog";
 export const revalidate = 3600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://taikhoansogiasi.vercel.app").replace(/\/$/, "");
+  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://taikhoansogiasi.shop").replace(/\/$/, "");
   const now = new Date();
 
   const staticEntries: MetadataRoute.Sitemap = [

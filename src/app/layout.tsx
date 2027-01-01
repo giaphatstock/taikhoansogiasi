@@ -30,7 +30,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const brand = partner?.brand_name || "HỆ THỐNG TÀI KHOẢN SỐ GIÁ SỈ";
   const description =
     "Mua tài khoản số, phần mềm bản quyền, AI & giải trí: ChatGPT, Gemini, Netflix Premium... Giao nhanh trong 24h, bảo hành uy tín.";
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://taikhoansogiasi.vercel.app";
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://taikhoansogiasi.shop";
 
   return {
     metadataBase: new URL(siteUrl),

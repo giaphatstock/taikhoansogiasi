@@ -23,7 +23,7 @@ export const DEFAULT_COMPANY: CompanyConfig = {
   zalo: "0764894250",
   zalo_url: "https://zalo.me/0764894250",
   address: "",
-  website: "https://taikhoansogiasi.vercel.app",
+  website: "https://taikhoansogiasi.shop",
 };
 
 export function buildVietQRUrl(config: VietQRConfig, amount: number, addInfo: string): string {
